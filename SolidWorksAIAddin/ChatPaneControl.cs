@@ -2,6 +2,7 @@ using System;
 using Environment = System.Environment; // alias: SolidWorks.Interop.sldworks also has an "Environment" type (CS0104)
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using SolidWorks.Interop.sldworks;
 
@@ -23,35 +24,41 @@ namespace SolidWorksAIAddin
     /// SWAI_GEMINI_MODEL, SWAI_OPENAI_MODEL) - never in code or files.
     /// UI text is English on purpose (the user's standing preference for tooling).
     ///
-    /// Visual design (2026-11-20): styled to sit natively inside SolidWorks -
-    /// Segoe UI throughout, the pane's light-gray background, PropertyManager-
-    /// style group headers (pale blue bar, dark-blue bold text), flat buttons
-    /// with the standard #ABADB3 border and light-blue hover, a SolidWorks-blue
-    /// title band with an accent strip, a status dot like SolidWorks' own
-    /// status indicators, and the blue primary Send button.
+    /// Visual design (2026-11-20): tokens from the ui-ux-pro-max design
+    /// system ("Professional navy + blue CTA", adapted - see the project's
+    /// design-system/solidworks-ai-chat/MASTER.md): Segoe UI throughout, a
+    /// navy title band, slate group headers, white card surfaces, semantic
+    /// muted/destructive colors, and the blue primary Send button.
     /// </summary>
     public class ChatPaneControl : UserControl
     {
-        // SolidWorks-flavoured palette
-        private static readonly Color PaneBack = Color.FromArgb(240, 240, 240);
-        private static readonly Color TitleBack = Color.FromArgb(232, 237, 243);
-        private static readonly Color TitleText = Color.FromArgb(20, 50, 79);
-        private static readonly Color GroupBack = Color.FromArgb(214, 222, 232);
-        private static readonly Color GroupText = Color.FromArgb(31, 56, 100);
-        private static readonly Color Accent = Color.FromArgb(0, 94, 184);       // SolidWorks blue
-        private static readonly Color AccentHover = Color.FromArgb(27, 116, 201);
-        private static readonly Color AccentBorder = Color.FromArgb(0, 75, 141);
-        private static readonly Color BtnBack = Color.FromArgb(245, 245, 245);
-        private static readonly Color BtnHover = Color.FromArgb(214, 232, 247);
-        private static readonly Color BtnBorder = Color.FromArgb(171, 173, 179);
-        private static readonly Color UserBlue = Color.FromArgb(0, 90, 158);
+        // Design tokens (ui-ux-pro-max "Professional navy + blue CTA",
+        // adapted to sit natively in SolidWorks' light task pane - see
+        // design-system/solidworks-ai-chat/MASTER.md in the project repo).
+        private static readonly Color PaneBack = Color.FromArgb(248, 250, 252);   // #F8FAFC
+        private static readonly Color TitleBack = Color.FromArgb(15, 23, 42);     // #0F172A navy band
+        private static readonly Color TitleText = Color.FromArgb(248, 250, 252);  // #F8FAFC
+        private static readonly Color GroupBack = Color.FromArgb(232, 236, 241);  // #E8ECF1
+        private static readonly Color GroupText = Color.FromArgb(15, 23, 42);     // #0F172A
+        private static readonly Color Accent = Color.FromArgb(3, 105, 161);       // #0369A1
+        private static readonly Color AccentHover = Color.FromArgb(7, 89, 133);   // #075985
+        private static readonly Color AccentBorder = Color.FromArgb(12, 74, 110); // #0C4A6E
+        private static readonly Color BtnBack = Color.White;                      // card
+        private static readonly Color BtnHover = Color.FromArgb(232, 236, 241);   // #E8ECF1
+        private static readonly Color BtnBorder = Color.FromArgb(203, 213, 225);  // #CBD5E1
+        private static readonly Color UserBlue = Color.FromArgb(3, 105, 161);      // = Accent
+        private static readonly Color MutedText = Color.FromArgb(71, 85, 105);    // #475569
+        private static readonly Color Destructive = Color.FromArgb(220, 38, 38);  // #DC2626
+        private static readonly Color DotReady = Color.FromArgb(22, 163, 74);     // #16A34A
+        private static readonly Color DotBusy = Color.FromArgb(217, 119, 6);      // #D97706
+        private static readonly Color DotIdle = Color.FromArgb(148, 163, 184);    // #94A3B8
 
         private static readonly Font UiFont = new Font("Segoe UI", 9f);
         private static readonly Font BoldFont = new Font("Segoe UI", 9f, FontStyle.Bold);
         private static readonly Font GroupFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-        private static readonly Font TitleFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        private static readonly Font TitleFont = new Font("Segoe UI", 10f, FontStyle.Bold);
         private static readonly Font ChatFont = new Font("Segoe UI", 9.5f);
-        private static readonly Font HintFont = new Font("Segoe UI", 7.5f);
+        private static readonly Font HintFont = new Font("Segoe UI", 8f);
 
         private ISldWorks _sw;
         private MainThreadDispatcher _dispatcher;
@@ -69,10 +76,13 @@ namespace SolidWorksAIAddin
         private string _openAiKey = "", _openAiModel = "", _openAiBase = "http://localhost:11434/v1";
         private string _openAiApi = "chat"; // "chat" (Chat Completions) or "responses" (Responses API)
 
+        private TableLayoutPanel _root;
+        private Label _modelLabel;
         private ComboBox _providerBox;
         private TextBox _keyBox;
         private Label _baseUrlLabel;
-        private TextBox _baseUrlBox;
+        private ComboBox _baseUrlBox;
+        private Button _keyToggle;
         private Label _apiLabel;
         private ComboBox _apiBox;
         private TextBox _modelBox;
@@ -111,7 +121,7 @@ namespace SolidWorksAIAddin
 
             AppendLine("SolidWorks AI Chat", TitleText, true);
             AppendLine("Type a request and press Send (Enter). Example: \"Build a plate 100x80x8 mm, then report its volume.\"",
-                Color.Gray, false);
+                MutedText, false);
             RefreshStatus();
         }
 
@@ -168,7 +178,7 @@ namespace SolidWorksAIAddin
             BackColor = PaneBack;
             Font = UiFont;
 
-            var root = new TableLayoutPanel
+            _root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
@@ -177,14 +187,14 @@ namespace SolidWorksAIAddin
                 Padding = new Padding(0),
                 BackColor = PaneBack,
             };
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 210));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
-            Controls.Add(root);
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 172));
+            _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+            Controls.Add(_root);
 
-            root.Controls.Add(BuildTopSection(), 0, 0);
-            root.Controls.Add(BuildChatSection(), 0, 1);
-            root.Controls.Add(BuildInputSection(), 0, 2);
+            _root.Controls.Add(BuildTopSection(), 0, 0);
+            _root.Controls.Add(BuildChatSection(), 0, 1);
+            _root.Controls.Add(BuildInputSection(), 0, 2);
         }
 
         private Panel BuildTopSection()
@@ -193,10 +203,10 @@ namespace SolidWorksAIAddin
 
             // Rows area first (Dock Fill), then the docked-top bars stack above it.
             var rows = new Panel { Dock = DockStyle.Fill, BackColor = PaneBack };
-            var providerLabel = new Label { Text = "Provider:", Location = new Point(6, 9), Size = new Size(54, 16) };
+            var providerLabel = new Label { Text = "Provider:", Location = new Point(6, 9), Size = new Size(66, 18), AutoSize = true };
             _providerBox = new ComboBox
             {
-                Location = new Point(62, 6),
+                Location = new Point(84, 6),
                 Size = new Size(170, 21),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = UiFont,
@@ -206,31 +216,47 @@ namespace SolidWorksAIAddin
             // the handler and picks the saved provider (avoids the handler
             // firing mid-construction, before the other boxes exist).
             _saveBtn = FlatButton("Save", false);
-            _saveBtn.Size = new Size(52, 23);
+            _saveBtn.Size = new Size(56, 23);
             _saveBtn.Click += OnSaveKey;
-            var keyLabel = new Label { Text = "API Key:", Location = new Point(6, 35), Size = new Size(54, 16) };
+            var keyLabel = new Label { Text = "API Key:", Location = new Point(6, 35), Size = new Size(66, 18), AutoSize = true };
             _keyBox = new TextBox
             {
-                Location = new Point(62, 32),
+                Location = new Point(84, 32),
                 Size = new Size(140, 21),
                 UseSystemPasswordChar = true,
                 BorderStyle = BorderStyle.FixedSingle,
                 Font = UiFont,
             };
-            _baseUrlLabel = new Label { Text = "Base URL:", Location = new Point(6, 61), Size = new Size(54, 16), Visible = false };
-            _baseUrlBox = new TextBox
+            _baseUrlLabel = new Label { Text = "Base URL:", Location = new Point(6, 61), Size = new Size(66, 18), AutoSize = true, Visible = false };
+            _baseUrlBox = new ComboBox
             {
-                Location = new Point(62, 58),
+                Location = new Point(84, 58),
                 Size = new Size(170, 21),
-                Text = "http://localhost:11434/v1",
-                BorderStyle = BorderStyle.FixedSingle,
+                DropDownStyle = ComboBoxStyle.DropDown, // editable: presets or a typed URL
                 Font = UiFont,
                 Visible = false,
             };
-            _apiLabel = new Label { Text = "API:", Location = new Point(6, 87), Size = new Size(54, 16), Visible = false };
+            _baseUrlBox.Items.AddRange(new object[]
+            {
+                "http://localhost:11434/v1",          // Ollama (local)
+                "https://integrate.api.nvidia.com/v1", // NVIDIA
+                "https://openrouter.ai/api/v1",        // OpenRouter
+                "https://api.groq.com/openai/v1",      // Groq
+                "https://api.deepseek.com/v1",         // DeepSeek
+            });
+            _baseUrlBox.Text = "http://localhost:11434/v1";
+            _keyToggle = FlatButton("Show", false);
+            _keyToggle.Size = new Size(56, 23);
+            _keyToggle.Location = new Point(240, 31);
+            _keyToggle.Click += (s2, e2) =>
+            {
+                _keyBox.UseSystemPasswordChar = !_keyBox.UseSystemPasswordChar;
+                _keyToggle.Text = _keyBox.UseSystemPasswordChar ? "Show" : "Hide";
+            };
+            _apiLabel = new Label { Text = "API:", Location = new Point(6, 87), Size = new Size(66, 18), AutoSize = true, Visible = false };
             _apiBox = new ComboBox
             {
-                Location = new Point(62, 84),
+                Location = new Point(84, 84),
                 Size = new Size(170, 21),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = UiFont,
@@ -238,10 +264,10 @@ namespace SolidWorksAIAddin
             };
             _apiBox.Items.AddRange(new object[] { "Chat Completions", "Responses" });
             _apiBox.SelectedIndex = 0;
-            var modelLabel = new Label { Text = "Model:", Location = new Point(6, 113), Size = new Size(54, 16) };
+            _modelLabel = new Label { Text = "Model:", Location = new Point(6, 61), Size = new Size(66, 18), AutoSize = true };
             _modelBox = new TextBox
             {
-                Location = new Point(62, 110),
+                Location = new Point(84, 58),
                 Size = new Size(170, 21),
                 Text = "gemini-2.5-flash",
                 BorderStyle = BorderStyle.FixedSingle,
@@ -250,32 +276,34 @@ namespace SolidWorksAIAddin
             _statusDot = new Label
             {
                 Text = "\u25CF", // filled circle
-                Location = new Point(6, 136),
+                Location = new Point(6, 85),
                 Size = new Size(14, 14),
-                ForeColor = Color.Gray,
+                ForeColor = DotIdle,
                 Font = UiFont,
             };
             _status = new Label
             {
-                Location = new Point(22, 137),
-                Size = new Size(300, 14),
-                ForeColor = Color.FromArgb(68, 68, 68),
+                Location = new Point(22, 84),
+                Size = new Size(300, 26),
+                ForeColor = MutedText,
                 Font = UiFont,
             };
             rows.Controls.AddRange(new Control[]
-                { providerLabel, _providerBox, _saveBtn, keyLabel, _keyBox,
+                { providerLabel, _providerBox, _saveBtn, keyLabel, _keyBox, _keyToggle,
                   _baseUrlLabel, _baseUrlBox, _apiLabel, _apiBox,
-                  modelLabel, _modelBox, _statusDot, _status });
+                  _modelLabel, _modelBox, _statusDot, _status });
             rows.Resize += (s, e) =>
             {
-                int w = rows.ClientSize.Width;
-                if (w < 200) return;
-                _saveBtn.Location = new Point(w - 58, 5);
-                _providerBox.Width = Math.Max(60, w - 62 - 64);
-                _keyBox.Width = Math.Max(60, w - 62 - 6);
-                _baseUrlBox.Width = Math.Max(60, w - 62 - 6);
-                _apiBox.Width = Math.Max(60, w - 62 - 6);
-                _modelBox.Width = Math.Max(60, w - 62 - 6);
+                int full = rows.ClientSize.Width;
+                if (full < 200) return;
+                int w = Math.Min(full, 640); // a very wide pane should not stretch the form endlessly
+                _saveBtn.Location = new Point(w - 62, 5);
+                _providerBox.Width = Math.Max(60, w - 84 - 68);
+                _keyToggle.Location = new Point(w - 62, 31);
+                _keyBox.Width = Math.Max(60, w - 84 - 68);
+                _baseUrlBox.Width = Math.Max(60, w - 84 - 6);
+                _apiBox.Width = Math.Min(240, Math.Max(60, w - 84 - 6));
+                _modelBox.Width = Math.Max(60, w - 84 - 6);
                 _status.Width = w - 26;
             };
             top.Controls.Add(rows);
@@ -299,8 +327,8 @@ namespace SolidWorksAIAddin
             var title = new Label
             {
                 Text = "SolidWorks AI Chat",
-                Location = new Point(34, 5),
-                Size = new Size(190, 18),
+                Location = new Point(34, 4),
+                Size = new Size(220, 20),
                 ForeColor = TitleText,
                 Font = TitleFont,
             };
@@ -321,7 +349,25 @@ namespace SolidWorksAIAddin
                 _clearBtn.Location = new Point(w - 58, 3);
             };
             top.Controls.Add(titleBand);
+            LayoutTopRows(false);
             return top;
+        }
+
+        /// <summary>Positions the Model/Status rows and sizes the whole top
+        /// section for the visible rows: in Gemini mode the Base URL / API
+        /// rows are hidden, so Model and Status move up and the section
+        /// shrinks instead of leaving the status text pressed against the
+        /// Conversation header.</summary>
+        private void LayoutTopRows(bool openAi)
+        {
+            int modelY = openAi ? 110 : 58;
+            int statusY = modelY + 26;
+            if (_modelLabel != null) _modelLabel.Location = new Point(6, modelY + 3);
+            if (_modelBox != null) _modelBox.Location = new Point(84, modelY);
+            if (_statusDot != null) _statusDot.Location = new Point(6, statusY + 1);
+            if (_status != null) _status.Location = new Point(22, statusY);
+            if (_root != null && _root.RowStyles.Count > 0)
+                _root.RowStyles[0].Height = 50 + statusY + 26 + 8;
         }
 
         private Panel BuildChatSection()
@@ -376,7 +422,7 @@ namespace SolidWorksAIAddin
                 Text = "Enter to send  ·  Shift+Enter for a new line",
                 Location = new Point(6, 50),
                 Size = new Size(280, 14),
-                ForeColor = Color.Gray,
+                ForeColor = MutedText,
                 Font = HintFont,
             };
             panel.Controls.Add(hint);
@@ -442,6 +488,7 @@ namespace SolidWorksAIAddin
             _baseUrlBox.Visible = openAi;
             _apiLabel.Visible = openAi;
             _apiBox.Visible = openAi;
+            LayoutTopRows(openAi);
         }
 
         private void RefreshStatus()
@@ -483,17 +530,17 @@ namespace SolidWorksAIAddin
             bool openAi = _shownProvider == "openai";
             if (!openAi && _geminiKey.Length == 0)
             {
-                AppendLine("Set your Gemini API key first (top of this pane), then press Save.", Color.Red, false);
+                AppendLine("Set your Gemini API key first (top of this pane), then press Save.", Destructive, false);
                 return;
             }
             if (openAi && _openAiModel.Length == 0)
             {
-                AppendLine("Type the model name first (OpenAI-compatible mode). Examples: llama3.1 or qwen2.5-coder for Ollama; the provider's model slug for OpenRouter/Groq/DeepSeek.", Color.Red, false);
+                AppendLine("Type the model name first (OpenAI-compatible mode). Examples: llama3.1 or qwen2.5-coder for Ollama; the provider's model slug for OpenRouter/Groq/DeepSeek.", Destructive, false);
                 return;
             }
             if (_commands == null)
             {
-                AppendLine("Pane is not connected to SolidWorks yet.", Color.Red, false);
+                AppendLine("Pane is not connected to SolidWorks yet.", Destructive, false);
                 return;
             }
 
@@ -502,6 +549,7 @@ namespace SolidWorksAIAddin
             _input.Clear();
             _busy = true;
             _sendBtn.Enabled = false;
+            _sendBtn.Text = "Sending...";
             SetStatus("Thinking...");
             try
             {
@@ -512,13 +560,14 @@ namespace SolidWorksAIAddin
             }
             catch (Exception ex)
             {
-                AppendLine("Error: " + ex.Message, Color.Red, false);
+                AppendLine("Error: " + ex.Message, Destructive, false);
                 SetStatus("Error - see above.");
             }
             finally
             {
                 _busy = false;
                 _sendBtn.Enabled = true;
+                _sendBtn.Text = "Send";
             }
         }
 
@@ -530,7 +579,7 @@ namespace SolidWorksAIAddin
                 if (_openAiClient != null && _openAiBuiltFor == sig) return;
                 _openAiBuiltFor = sig;
                 _openAiClient = new OpenAiChatClient(_openAiKey, _openAiBase, _openAiModel, _openAiApi, ExecuteTool,
-                    trace => AppendLine("  " + trace, Color.Gray, false));
+                    trace => AppendLine("  " + trace, MutedText, false));
             }
             else
             {
@@ -538,7 +587,7 @@ namespace SolidWorksAIAddin
                 if (_geminiClient != null && _geminiBuiltFor == sig) return;
                 _geminiBuiltFor = sig;
                 _geminiClient = new GeminiChatClient(_geminiKey, _geminiModel, ExecuteTool,
-                    trace => AppendLine("  " + trace, Color.Gray, false));
+                    trace => AppendLine("  " + trace, MutedText, false));
             }
         }
 
@@ -554,13 +603,99 @@ namespace SolidWorksAIAddin
         private void AppendLine(string text, Color color, bool bold)
         {
             if (_history == null) return;
+            text = StripMarkdown(text);
+            bool rtl = IsRtlDominant(text);
             _history.SelectionStart = _history.TextLength;
             _history.SelectionLength = 0;
             _history.SelectionColor = color;
             _history.SelectionFont = new Font(_history.Font, bold ? FontStyle.Bold : FontStyle.Regular);
+            int start = _history.TextLength;
             _history.AppendText(text + "\r\n");
+            // Give the new paragraph an explicit direction (Persian replies
+            // RTL + right-aligned, everything else LTR + left) so embedded
+            // numbers and Latin words stop jumping around inside the line.
+            SetParagraphDirection(start, Math.Max(0, _history.TextLength - 2 - start), rtl);
             _history.SelectionStart = _history.TextLength;
             _history.ScrollToCaret();
+        }
+
+        /// <summary>The pane is a plain-text surface: markdown emphasis/code
+        /// markers from the model would show literally, so drop them.</summary>
+        private static string StripMarkdown(string text)
+        {
+            return text.Replace("**", "").Replace("__", "").Replace("`", "");
+        }
+
+        /// <summary>True when Arabic-script characters (Persian/Arabic) at
+        /// least match the Latin letters - i.e. the line reads as Persian.</summary>
+        private static bool IsRtlDominant(string text)
+        {
+            int rtl = 0, lat = 0;
+            foreach (char c in text)
+            {
+                if ((c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB1D' && c <= '\uFEFC')) rtl++;
+                else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) lat++;
+            }
+            return rtl > 0 && rtl >= lat;
+        }
+
+        // RichEdit paragraph direction (PARAFORMAT2 / EM_SETPARAFORMAT).
+        private const int EmSetParaFormat = 0x0447;
+        private const uint PfmRtlPara = 0x00010000;
+        private const uint PfmAlignment = 0x00000008;
+        private const short PfaLeft = 1;
+        private const short PfaRight = 2;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct ParaFormat2
+        {
+            public int cbSize;
+            public uint dwMask;
+            public short wNumbering;
+            public short wEffects; // bit 0 (RFE_RTLPARA) = right-to-left paragraph
+            public int dxStartIndent;
+            public int dxRightIndent;
+            public int dxOffset;
+            public short wAlignment;
+            public short cTabCount;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+            public int[] rgxTabs;
+            public int dySpaceBefore;
+            public int dySpaceAfter;
+            public int dyLineSpacing;
+            public short sStyle;
+            public byte bLineSpacingRule;
+            public byte bOutlineLevel;
+            public short wShadingWeight;
+            public short wShadingStyle;
+            public short wNumberingStart;
+            public short wNumberingStyle;
+            public short wNumberingTab;
+            public short wBorderSpace;
+            public short wBorderWidth;
+            public short wBorders;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref ParaFormat2 lParam);
+
+        private void SetParagraphDirection(int start, int length, bool rtl)
+        {
+            try
+            {
+                _history.SelectionStart = start;
+                _history.SelectionLength = length;
+                var pf = new ParaFormat2
+                {
+                    cbSize = Marshal.SizeOf(typeof(ParaFormat2)),
+                    dwMask = PfmRtlPara | PfmAlignment,
+                    wEffects = (short)(rtl ? 1 : 0),
+                    wAlignment = rtl ? PfaRight : PfaLeft,
+                    rgxTabs = new int[32],
+                };
+                SendMessage(_history.Handle, EmSetParaFormat, IntPtr.Zero, ref pf);
+            }
+            catch { /* formatting only - never let it break the chat */ }
         }
 
         private void SetStatus(string text)
@@ -568,10 +703,10 @@ namespace SolidWorksAIAddin
             if (_status != null) _status.Text = text;
             if (_statusDot != null)
             {
-                if (text.StartsWith("Ready")) _statusDot.ForeColor = Color.FromArgb(46, 170, 79);
-                else if (text.StartsWith("Thinking")) _statusDot.ForeColor = Color.FromArgb(230, 150, 0);
-                else if (text.StartsWith("Error")) _statusDot.ForeColor = Color.Red;
-                else _statusDot.ForeColor = Color.Gray;
+                if (text.StartsWith("Ready")) _statusDot.ForeColor = DotReady;
+                else if (text.StartsWith("Thinking")) _statusDot.ForeColor = DotBusy;
+                else if (text.StartsWith("Error")) _statusDot.ForeColor = Destructive;
+                else _statusDot.ForeColor = DotIdle;
             }
         }
     }

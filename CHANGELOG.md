@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.2.0] - 2026-11-20
+
+### Batch 2C - Hole Wizard, threads, text on face (63 of 88 covered)
+- add_hole_wizard: ISO clearance / counterbore / countersink / tapped
+  holes; tapped in cosmetic or fully modeled form (real Thread feature).
+- add_thread: metric internal/external threads cut with the Thread
+  feature, with diameter validation against the actual edge.
+- add_text_on_face: embossed or engraved sketch text on any planar face.
+- Verified live (all six acceptance tests): clearance M6 exactly
+  23,657.881 mm3, counterbore M5 23,466.597 mm3, tapped M6 cosmetic
+  exactly 23,803.65 mm3, tapped modeled 23,771.921 mm3, external thread
+  2,356.194 -> 2,155.246 mm3, internal thread -> 30,702.783 mm3,
+  engraved "A1" 24,000 -> 23,969.11 mm3.
+
+### Chat pane redesign (ui-ux-pro-max design system)
+- Navy/blue token palette (design-system/solidworks-ai-chat/MASTER.md),
+  navy title band, semantic muted/destructive colors, Send shows
+  "Sending..." while a request runs.
+- Labels AutoSize (no clipping at any Windows display scaling); the top
+  section resizes with the provider mode; form width capped at 640px.
+- Persian replies render as proper RTL paragraphs; markdown markers from
+  the model are stripped from the display.
+- Base URL is an editable preset combo (Ollama, NVIDIA, OpenRouter,
+  Groq, DeepSeek); Show/Hide toggle next to the API key.
+
 ## [1.1.0] - 2026-11-20
 
 ### Batch 2A - sketch sessions and on-face features (54 of 88 covered)

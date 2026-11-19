@@ -33,7 +33,7 @@ namespace SolidWorksAIAddin
                 case "loft_sketches":     return LoftSketches(p);
                 case "add_rib":           return AddRib(p);
                 case "add_full_round":    return AddFullRound(p);
-                default: return null;
+                default: return ExecutePorted4(action, p);
             }
         }
 

@@ -12,7 +12,7 @@ SolidWorks install — everything runs locally.
 Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 [START_HERE_FA.md](START_HERE_FA.md)
 
-## Status — v1.1.0, verified live
+## Status — v1.2.0, verified live
 
 Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 (rev 34.3.2), Visual Studio 2026, Windows 11:
@@ -28,6 +28,13 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 - Batch 2B acceptance (all five): swept pipe 7,348.338 mm³, swept profile
   7,570.796 mm³, loft exactly 28,000 mm³, rib exactly 16,300 mm³, full
   round 15,445.487 mm³.
+- Batch 2C acceptance (all six): Hole Wizard clearance M6 exactly
+  23,657.881 mm³, counterbore M5 23,466.597 mm³, tapped M6 cosmetic exactly
+  23,803.65 mm³ and modeled (real Thread feature) 23,771.921 mm³, external
+  and internal M10x1.5 threads, engraved text "A1" (24,000 → 23,969.11 mm³).
+- Chat pane redesigned with the ui-ux-pro-max design system (navy/blue
+  tokens in `design-system/`): DPI-proof labels, RTL rendering for Persian
+  replies, Base URL presets, show/hide API key.
 
 ## Three ways to drive it
 
@@ -37,7 +44,7 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 | **MCP server** | Claude, Cursor, Gemini CLI, Codex, Cline... | Standard MCP (stdio); optional HTTP link mode (`http://localhost:8000/mcp`) and a Cloudflare-tunnel public link (see the security warning in `McpServer/LINK_MODE_FA.md`). |
 | **Localhost bridge** | Any script | `POST http://localhost:8765/command` with `{"action": ..., "params": {...}}`. `McpServer/probe.py` is a ready-made CLI for it. |
 
-## Tools (60 actions)
+## Tools (63 actions)
 
 - **Core:** ping, get_info, new_part, new_assembly, create_box,
   create_cylinder, list_features, get_mass_properties, save_as, export_file,
@@ -55,14 +62,16 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
   list_documents, activate_document.
 - **Loft / sweep / rib (batch 2B):** add_lofted_solid, loft_sketches,
   add_swept_profile, add_swept_pipe, add_rib, add_full_round.
+- **Hole Wizard / threads / text (batch 2C):** add_hole_wizard (ISO
+  clearance, counterbore, countersink, tapped — cosmetic or modeled),
+  add_thread (metric, internal/external), add_text_on_face (emboss/engrave).
 - Frame convention: parts are centred on the origin in X/Y and grow towards
   +Z; holes are drilled on the +Z (top) face at global (x, y). Sizes in mm.
   Create operations report **measured** volume/centre of mass, so the model
   (and you) can verify the result instead of trusting the request.
 
-Roadmap (see `PORT_PLAN_FA.md`): batch 2C/2D — Hole Wizard, threads, text
-on face, dimensions/equations, combine/split; batch 3 — assembly mates and
-drawings.
+Roadmap (see `PORT_PLAN_FA.md`): batch 2D — dimensions/equations,
+combine/split, feature reorder; batch 3 — assembly mates and drawings.
 
 ## Architecture
 

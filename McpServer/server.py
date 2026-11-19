@@ -39,6 +39,8 @@ WRITE_ACTIONS = {
     # batch-2B ported tools (ported from hjbaard/solidworks-mcp, MIT)
     "add_swept_pipe", "add_swept_profile", "add_lofted_solid",
     "loft_sketches", "add_rib", "add_full_round",
+    # batch-2C ported tools (ported from hjbaard/solidworks-mcp, MIT)
+    "add_hole_wizard", "add_thread", "add_text_on_face",
 }
 PACE_SECONDS = 0.25
 
@@ -740,6 +742,69 @@ def solidworks_add_full_round(x_mm: float, y_mm: float, z_mm: float,
     if name:
         params["name"] = name
     return _command("add_full_round", params)
+
+
+
+@mcp.tool()
+def solidworks_add_hole_wizard(kind: str, size: str, x_mm: float, y_mm: float,
+                               z_mm: float, face: str = "+z",
+                               depth_mm: float | None = None, fit: str = "normal",
+                               thread: str = "cosmetic",
+                               name: str | None = None) -> dict:
+    """An ISO hole from SolidWorks' Hole Wizard, sized by its standard
+    tables. kind: clearance (ISO 273), counterbore (socket head cap screw,
+    ISO 4762), countersink (socket countersunk, ISO 10642) or tapped.
+    size is ISO metric like 'M6' (tapped may add pitch: 'M6x1'). Centred
+    at (x_mm, y_mm, z_mm) on the face named by `face`; through all, or
+    blind by depth_mm. fit: close/normal/loose. thread (tapped only):
+    cosmetic (default) or modeled (a real cut thread). The result's
+    'hole' gives the standard's actual sizes."""
+    params = {"kind": kind, "size": size, "face": face, "x": x_mm, "y": y_mm,
+              "z": z_mm, "fit": fit, "thread": thread}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if name:
+        params["name"] = name
+    return _command("add_hole_wizard", params)
+
+
+@mcp.tool()
+def solidworks_add_thread(size: str, x_mm: float, y_mm: float, z_mm: float,
+                          length_mm: float, internal: bool = False,
+                          left_handed: bool = False,
+                          name: str | None = None) -> dict:
+    """Cut a real (printable) ISO metric thread with SolidWorks' Thread
+    feature. size like 'M10x1.5'. (x_mm, y_mm, z_mm) is the centre of the
+    circular edge where the thread starts: a rod's end (external; the rod
+    must have the nominal diameter) or a hole's mouth (internal; the hole
+    must have the ISO basic minor diameter D - 1.0825*P). The thread runs
+    length_mm into the material, right-handed unless left_handed."""
+    params = {"size": size, "x": x_mm, "y": y_mm, "z": z_mm,
+              "length": length_mm, "internal": internal,
+              "left_handed": left_handed}
+    if name:
+        params["name"] = name
+    return _command("add_thread", params)
+
+
+@mcp.tool()
+def solidworks_add_text_on_face(text: str, x_mm: float, y_mm: float,
+                                z_mm: float, height_mm: float, depth_mm: float,
+                                face: str = "+z", emboss: bool = False,
+                                font: str | None = None,
+                                name: str | None = None) -> dict:
+    """Engrave text into a planar face, or emboss it (emboss=True).
+    (x_mm, y_mm, z_mm) is the text's lower-left corner on the face named
+    by `face`; height_mm is the character height, depth_mm how deep the
+    letters go or how high they stand. The result gives text_area_mm2 =
+    volume change / depth."""
+    params = {"text": text, "face": face, "x": x_mm, "y": y_mm, "z": z_mm,
+              "height": height_mm, "depth": depth_mm, "emboss": emboss}
+    if font:
+        params["font"] = font
+    if name:
+        params["name"] = name
+    return _command("add_text_on_face", params)
 
 
 if __name__ == "__main__":
