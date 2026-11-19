@@ -70,7 +70,7 @@ namespace SolidWorksAIAddin
                 case "delete_feature":      return DeleteFeature(p);
                 case "suppress_feature":    return SetFeatureSuppression(p, true);
                 case "unsuppress_feature":  return SetFeatureSuppression(p, false);
-                default: return null;
+                default: return ExecutePorted2(action, p); // batch 2A (CommandsFeatures2.cs)
             }
         }
 

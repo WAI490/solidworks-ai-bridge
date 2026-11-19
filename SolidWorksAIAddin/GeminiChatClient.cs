@@ -275,6 +275,85 @@ namespace SolidWorksAIAddin
                 Obj("name", Str("", "Feature name")), new[] { "name" }));
             list.Add(FnFull("unsuppress_feature", "Unsuppress a feature by name in the current configuration.",
                 Obj("name", Str("", "Feature name")), new[] { "name" }));
+
+            // Batch-2A tools ported from hjbaard/solidworks-mcp (MIT): sketch
+            // session, profiles with draft/rotate/corner radii, the on-face
+            // family (face = direction token like '+z' or '+z:inner', plus a
+            // 3D point lying on that face), slots and a closed spline.
+            list.Add(FnFull("list_documents", "List the documents open in SolidWorks: title, path, type, unsaved changes, and which is active.", null, null));
+            list.Add(FnFull("activate_document", "Make an open document the active one, by its title (as shown by list_documents).",
+                Obj("title", Str("", "Document title")), new[] { "title" }));
+            list.Add(FnFull("add_sketch", "Draw a chain of segments as a new sketch on a datum plane ('front', 'top', 'right') and return its name for extrude_sketch / cut_sketch. Starts at 'start' [x, y]; each segment runs on from the last: {line: [x, y]}, {arc: [x, y], through: [x, y]}, {arc: [x, y], center: [x, y]}, {arc: [x, y], tangent: true}, {line: [x, y], tangent: true}, or {spline: [[x, y], ...]}. Ending on the start point closes the chain. The sketch is drawn at the exact coordinates but is NOT dimensioned (fully_defined=false).",
+                Obj("plane", Str("", "Datum plane (default 'front')"), "start", ArrNum("Start point [x, y] in mm"),
+                    "segments", Obj("type", "ARRAY", "items", Obj("type", "OBJECT", "properties", Obj(
+                        "line", ArrNum("Line end point [x, y]"), "arc", ArrNum("Arc end point [x, y]"),
+                        "spline", Points("Spline points [[x, y], ...]"), "through", ArrNum("Point the arc passes through [x, y]"),
+                        "center", ArrNum("Arc centre [x, y]"), "tangent", Bool("Continue tangentially from the previous segment"))),
+                        "description", "Chain segments"),
+                    "name", Str("", "Name for the sketch")),
+                new[] { "start", "segments" }));
+            list.Add(FnFull("read_sketch", "Read a sketch of the active part back in model coordinates (mm): its lines, arcs, circles and splines, its dimensions, and whether it is fully defined.",
+                Obj("name", Str("", "Sketch name")), new[] { "name" }));
+            list.Add(FnFull("extrude_sketch", "Extrude an existing sketch of the active part by name: depth mm along its normal (reverse=true the other way), or up_to='next' to end on the next face of the part.",
+                Obj("name", Str("", "Sketch name"), "depth", Num("", "Depth in mm"), "reverse", Bool("Extrude the other way"), "up_to", Str("", "'next' = up to the next face")),
+                new[] { "name" }));
+            list.Add(FnFull("cut_sketch", "Cut an existing sketch of the active part by name into the body: depth mm deep, or through all when depth is omitted.",
+                Obj("name", Str("", "Sketch name"), "depth", Num("", "Blind depth in mm (omit for through-all)"), "reverse", Bool("Cut in the opposite direction")),
+                new[] { "name" }));
+            list.Add(FnFull("add_extruded_profile", "Extrude a closed polygon profile on the Front Plane. Points are [x, y] in mm, auto-closed. Options: rotate (deg, about 'about' [x, y]), draft (deg taper), merge=false to keep a separate body, corner_radii (one radius, or one per vertex; convex corners only).",
+                Obj("points", Points("List of [x, y] points in mm"), "depth", Num("", "Extrude depth in mm"), "rotate", Num("", "Rotate the profile by this many degrees first"), "about", ArrNum("Rotation centre [x, y]"), "draft", Num("", "Draft angle in degrees (positive tapers inwards)"), "merge", Bool("Merge with the existing body (default true)"), "corner_radii", Num("", "Corner radius in mm (or a per-vertex list)"), "name", Str("", "Name for the feature")),
+                new[] { "points", "depth" }));
+            list.Add(FnFull("cut_profile", "Cut a polygonal pocket from the +Z (top) face: blind by depth, or through all when depth is omitted. Points are global [x, y] in mm; rotate and corner_radii work as in add_extruded_profile.",
+                Obj("points", Points("List of [x, y] points in mm"), "depth", Num("", "Blind depth in mm (omit for through-all)"), "rotate", Num("", "Rotate the profile by this many degrees first"), "about", ArrNum("Rotation centre [x, y]"), "corner_radii", Num("", "Corner radius in mm (or a per-vertex list)"), "name", Str("", "Name for the feature")),
+                new[] { "points" }));
+            list.Add(FnFull("add_extruded_spline", "Extrude a smooth CLOSED spline through the given [x, y] points on the Front Plane (organic shapes: cams, free-form bosses). The measured volume is the truth - a spline's area is not analytic.",
+                Obj("points", Points("List of [x, y] points in mm"), "depth", Num("", "Extrude depth in mm"), "name", Str("", "Name for the feature")),
+                new[] { "points", "depth" }));
+            list.Add(FnFull("add_hole_on_face", "Drill a hole on any planar face, centred at the 3D point (x, y, z) which must lie on that face. face is a direction '+x'/'-x'/'+y'/'-y'/'+z'/'-z' (add ':inner' for the cavity-side face); the face through the point is used, so a pocket floor or step works. Through all, or blind by depth.",
+                Obj("diameter", Num("", "Hole diameter in mm"), "face", Str("", "Face direction (default '+z')"), "x", Num("", "X in mm"), "y", Num("", "Y in mm"), "z", Num("", "Z in mm"), "depth", Num("", "Blind depth in mm (omit for through-all)"), "name", Str("", "Name for the feature")),
+                new[] { "diameter", "x", "y", "z" }));
+            list.Add(FnFull("add_boss_on_face", "Grow a round boss (standoff, peg) height mm out of any planar face, centred at the 3D point (x, y, z) on that face. Face selection as in add_hole_on_face.",
+                Obj("diameter", Num("", "Boss diameter in mm"), "face", Str("", "Face direction (default '+z')"), "x", Num("", "X in mm"), "y", Num("", "Y in mm"), "z", Num("", "Z in mm"), "height", Num("", "Boss height in mm"), "name", Str("", "Name for the feature")),
+                new[] { "diameter", "x", "y", "z", "height" }));
+            list.Add(FnFull("add_extruded_profile_on_face", "Grow a polygon boss depth mm out of any planar face. Points are 3D [x, y, z] vertices lying on the face; corner_radii as in add_extruded_profile.",
+                Obj("points", Points("List of [x, y, z] points in mm on the face"), "face", Str("", "Face direction (default '+z')"), "depth", Num("", "Extrude depth in mm"), "corner_radii", Num("", "Corner radius in mm (or a per-vertex list)"), "name", Str("", "Name for the feature")),
+                new[] { "points", "depth" }));
+            list.Add(FnFull("cut_profile_on_face", "Cut a polygon pocket on any planar face: blind by depth, or through all when depth is omitted. Points are 3D [x, y, z] vertices lying on the face.",
+                Obj("points", Points("List of [x, y, z] points in mm on the face"), "face", Str("", "Face direction (default '+z')"), "depth", Num("", "Blind depth in mm (omit for through-all)"), "corner_radii", Num("", "Corner radius in mm (or a per-vertex list)"), "name", Str("", "Name for the feature")),
+                new[] { "points" }));
+            list.Add(FnFull("cut_offset_pocket", "Pocket a planar face leaving a rim of rim mm along its outline (the outline is offset inwards, curves included; holes in the face stay holes). The face is the one facing 'face' through (x, y, z). Blind by depth, or through all when omitted.",
+                Obj("face", Str("", "Face direction (default '+z')"), "x", Num("", "X in mm"), "y", Num("", "Y in mm"), "z", Num("", "Z in mm"), "rim", Num("", "Rim width in mm"), "depth", Num("", "Blind depth in mm (omit for through-all)"), "name", Str("", "Name for the feature")),
+                new[] { "x", "y", "z", "rim" }));
+            list.Add(FnFull("add_extruded_slot", "Extrude a slot (stadium) on the Front Plane: half circles of diameter width centred on start and end ([x, y] in mm), joined by straight sides. For rounded tabs, lugs and links.",
+                Obj("start", ArrNum("First end-arc centre [x, y]"), "end", ArrNum("Second end-arc centre [x, y]"), "width", Num("", "Slot width in mm"), "depth", Num("", "Extrude depth in mm"), "name", Str("", "Name for the feature")),
+                new[] { "start", "end", "width", "depth" }));
+            list.Add(FnFull("cut_slot", "Cut a straight slotted hole (obround) on the +Z face, centred at global (x, y): length is centre-to-centre of the end arcs, angle rotates it in the face plane. Blind by depth, or through all when omitted.",
+                Obj("length", Num("", "Centre-to-centre length in mm"), "width", Num("", "Slot width in mm"), "x", Num("", "Centre X in mm"), "y", Num("", "Centre Y in mm"), "angle", Num("", "Angle in degrees (default 0)"), "depth", Num("", "Blind depth in mm (omit for through-all)"), "name", Str("", "Name for the feature")),
+                new[] { "length", "width", "x", "y" }));
+
+            // Batch-2B tools ported from hjbaard/solidworks-mcp (MIT): sweep,
+            // loft, rib and full-round fillet.
+            list.Add(FnFull("add_swept_pipe", "Sweep a round pipe/tube/rod along a 2D path on the Front Plane. path is the centreline [[x, y], ...] in mm; interior corners need bend_radius (the elbow radius); smooth=true runs a spline through the points instead. Volume = pi*(d/2)^2 * path length.",
+                Obj("path", Points("Centreline points [[x, y], ...] in mm"), "diameter", Num("", "Pipe diameter in mm"), "bend_radius", Num("", "Elbow radius at corners in mm"), "smooth", Bool("Spline through the points instead of lines/arcs"), "name", Str("", "Name for the feature")),
+                new[] { "path", "diameter" }));
+            list.Add(FnFull("add_swept_profile", "Sweep a closed cross-section profile along a 2D path. profile is [[u, v], ...] in mm, drawn on the Right plane (u along world -Z, v along world +Y), centred near the origin. The path [[x, y], ...] on the Front Plane MUST start at the origin (0, 0) heading +X. bend_radius rounds path corners; corner_radii rounds profile corners.",
+                Obj("profile", Points("Cross-section points [[u, v], ...] in mm"), "path", Points("Path points [[x, y], ...] in mm, starting at the origin along +X"), "bend_radius", Num("", "Elbow radius at path corners in mm"), "corner_radii", Num("", "Profile corner radius in mm (or a per-vertex list)"), "name", Str("", "Name for the feature")),
+                new[] { "profile", "path" }));
+            list.Add(FnFull("add_lofted_solid", "Loft (blend) 2+ closed profiles stacked along +Z. Each profile is either {points: [[x, y], ...]} (a polygon) or {center: [x, y], diameter: d} (a circle), in Front-plane coordinates. heights are the +Z offsets in mm: same length as profiles, strictly increasing, first one 0. Give polygons in a consistent vertex order/orientation to avoid a twisted blend.",
+                Obj("profiles", Obj("type", "ARRAY", "items", Obj("type", "OBJECT", "properties", Obj(
+                        "points", Points("Polygon vertices [[x, y], ...]"), "center", ArrNum("Circle centre [x, y]"), "diameter", Num("", "Circle diameter in mm"))),
+                        "description", "One entry per profile: {points: [...]} or {center: [x, y], diameter: d}"),
+                    "heights", ArrNum("Z offset of each profile in mm, first = 0, strictly increasing"), "name", Str("", "Name for the feature")),
+                new[] { "profiles", "heights" }));
+            list.Add(FnFull("loft_sketches", "Loft through 2+ existing closed sketches of the part, by name, in order (on any planes, so a loft can run in any direction). Each sketch is picked at its first segment's start: start the sketches at matching corners to keep the loft from twisting.",
+                Obj("sketches", ArrStr("Sketch names in loft order"), "name", Str("", "Name for the feature")),
+                new[] { "sketches" }));
+            list.Add(FnFull("add_rib", "Add a straight rib (gusset) in a plane parallel to the Front plane at z mm. The rib's free edge runs start -> end ([x, y], Front-plane coordinates); it grows toward 'toward' (any point on the side to fill, e.g. an L-bracket's inner corner) until it meets the part, thickness mm thick and centred on the plane. A triangular gusset with legs a and b adds a*b/2 * thickness.",
+                Obj("start", ArrNum("Free-edge start [x, y]"), "end", ArrNum("Free-edge end [x, y]"), "toward", ArrNum("A point on the side to fill [x, y]"), "thickness", Num("", "Rib thickness in mm"), "z", Num("", "Plane offset from Front in mm (default 0)"), "name", Str("", "Name for the feature")),
+                new[] { "start", "end", "toward", "thickness" }));
+            list.Add(FnFull("add_full_round", "Round a face off completely: a fillet tangent to the planar face facing 'face' through (x, y, z) and to the two opposite flat side faces along it that lie closest together (e.g. the top of a rib). Its radius is half their distance apart (returned as width_mm); there is no radius parameter.",
+                Obj("face", Str("", "Face direction (default '+z')"), "x", Num("", "X in mm"), "y", Num("", "Y in mm"), "z", Num("", "Z in mm"), "name", Str("", "Name for the feature")),
+                new[] { "x", "y", "z" }));
             return list;
         }
 

@@ -68,6 +68,8 @@
     <Compile Include="BridgeServer.cs" />
     <Compile Include="Commands.cs" />
     <Compile Include="CommandsFeatures.cs" />
+    <Compile Include="CommandsFeatures2.cs" />
+    <Compile Include="CommandsFeatures3.cs" />
     <Compile Include="MainThreadDispatcher.cs" />
     <Compile Include="OleMessageFilter.cs" />
     <Compile Include="ChatPaneControl.cs" />

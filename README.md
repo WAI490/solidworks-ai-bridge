@@ -32,7 +32,7 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 | **MCP server** | Claude, Cursor, Gemini CLI, Codex, Cline... | Standard MCP (stdio); optional HTTP link mode (`http://localhost:8000/mcp`) and a Cloudflare-tunnel public link (see the security warning in `McpServer/LINK_MODE_FA.md`). |
 | **Localhost bridge** | Any script | `POST http://localhost:8765/command` with `{"action": ..., "params": {...}}`. `McpServer/probe.py` is a ready-made CLI for it. |
 
-## Tools (38 actions)
+## Tools (60 actions)
 
 - **Core:** ping, get_info, new_part, new_assembly, create_box,
   create_cylinder, list_features, get_mass_properties, save_as, export_file,
@@ -43,14 +43,21 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
   add_linear_pattern, add_circular_pattern, add_plane, set_material,
   set_appearance, list_bodies, list_faces, list_edges, get_bounding_box,
   measure_distance, delete_feature, suppress_feature, unsuppress_feature.
+- **Sketch & on-face (batch 2A):** add_sketch, read_sketch, extrude_sketch,
+  cut_sketch, add_extruded_profile, cut_profile, add_extruded_spline,
+  add_hole_on_face, add_boss_on_face, add_extruded_profile_on_face,
+  cut_profile_on_face, cut_offset_pocket, add_extruded_slot, cut_slot,
+  list_documents, activate_document.
+- **Loft / sweep / rib (batch 2B):** add_lofted_solid, loft_sketches,
+  add_swept_profile, add_swept_pipe, add_rib, add_full_round.
 - Frame convention: parts are centred on the origin in X/Y and grow towards
   +Z; holes are drilled on the +Z (top) face at global (x, y). Sizes in mm.
   Create operations report **measured** volume/centre of mass, so the model
   (and you) can verify the result instead of trusting the request.
 
-Roadmap (see `PORT_PLAN_FA.md`): batch 2 — interactive sketch sessions,
-on-face features, loft/sweep/rib, Hole Wizard, threads, dimensions/equations;
-batch 3 — assembly mates and drawings.
+Roadmap (see `PORT_PLAN_FA.md`): batch 2C/2D — Hole Wizard, threads, text
+on face, dimensions/equations, combine/split; batch 3 — assembly mates and
+drawings.
 
 ## Architecture
 

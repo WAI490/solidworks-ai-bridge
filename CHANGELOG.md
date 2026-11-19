@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.0] - 2026-11-20
+
+### Batch 2A - sketch sessions and on-face features (54 of 88 covered)
+- Interactive sketch chains (lines, arcs, splines) drawn at exact
+  coordinates, sketch read-back, extrude/cut by depth or up-to-next.
+- Profile extrude/cut with rotation, draft and convex corner radii;
+  spline profiles.
+- On-face family: holes, bosses, profiles, pockets and slots on any planar
+  face, picked by direction token through a 3D point.
+- Multi-document support: list_documents, activate_document.
+- Verified live: L-profile extrude exactly 16,000 mm3, on-face hole
+  15,497.345 mm3, slot 14,700.996 mm3, bounding box exactly 60x40x10.
+
+### Batch 2B - loft, sweep, rib, full round (60 of 88 covered)
+- add_lofted_solid / loft_sketches, add_swept_pipe, add_swept_profile,
+  add_rib, add_full_round.
+- Tool-argument parsing hardened: nested arrays are now accepted as JSON
+  strings, flat arrays, numeric-key objects or ArrayLists, because some
+  models emit deeply nested arguments in those shapes.
+- Verified live (all five acceptance tests): swept pipe 7,348.338 mm3,
+  swept profile 7,570.796 mm3, loft exactly 28,000 mm3, rib exactly
+  16,300 mm3, full round width 6 mm and 15,445.487 mm3.
+
 ## [1.0.0] - 2026-11-20
 
 First public release. Everything below was built and **verified live** on

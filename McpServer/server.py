@@ -30,6 +30,15 @@ WRITE_ACTIONS = {
     "add_mirror", "add_linear_pattern", "add_circular_pattern", "add_plane",
     "set_material", "set_appearance", "delete_feature", "suppress_feature",
     "unsuppress_feature",
+    # batch-2A ported tools (ported from hjbaard/solidworks-mcp, MIT)
+    "activate_document", "add_sketch", "extrude_sketch", "cut_sketch",
+    "add_extruded_profile", "cut_profile", "add_extruded_spline",
+    "add_hole_on_face", "add_boss_on_face", "add_extruded_profile_on_face",
+    "cut_profile_on_face", "cut_offset_pocket", "add_extruded_slot",
+    "cut_slot",
+    # batch-2B ported tools (ported from hjbaard/solidworks-mcp, MIT)
+    "add_swept_pipe", "add_swept_profile", "add_lofted_solid",
+    "loft_sketches", "add_rib", "add_full_round",
 }
 PACE_SECONDS = 0.25
 
@@ -413,6 +422,324 @@ def solidworks_suppress_feature(name: str) -> dict:
 def solidworks_unsuppress_feature(name: str) -> dict:
     """Unsuppress a feature by name in the current configuration."""
     return _command("unsuppress_feature", {"name": name})
+
+
+# ---------------- Batch-2A tools (ported from hjbaard/solidworks-mcp, MIT) ----------------
+
+@mcp.tool()
+def solidworks_list_documents() -> dict:
+    """List the documents open in SolidWorks: title, path, type, unsaved
+    changes, and which one is active."""
+    return _command("list_documents")
+
+
+@mcp.tool()
+def solidworks_activate_document(title: str) -> dict:
+    """Make an open document the active one, by its title (list_documents)."""
+    return _command("activate_document", {"title": title})
+
+
+@mcp.tool()
+def solidworks_add_sketch(start_mm: list, segments: list, plane: str = "front",
+                          name: str | None = None) -> dict:
+    """Draw a chain of segments as a new sketch on a datum plane and return
+    its name for extrude_sketch / cut_sketch. Starts at start_mm [x, y]; each
+    segment runs on from the last: {"line": [x, y]}, {"arc": [x, y],
+    "through": [x, y]}, {"arc": [x, y], "center": [x, y]}, {"arc"/"line":
+    [x, y], "tangent": true}, or {"spline": [[x, y], ...]}. Ending on the
+    start point closes the chain. Drawn at the exact coordinates but NOT
+    dimensioned (fully_defined=false)."""
+    params = {"start": start_mm, "segments": segments, "plane": plane}
+    if name:
+        params["name"] = name
+    return _command("add_sketch", params)
+
+
+@mcp.tool()
+def solidworks_read_sketch(name: str) -> dict:
+    """Read a sketch of the active part back in model coordinates (mm): its
+    lines, arcs, circles and splines, its dimensions, and whether it is
+    fully defined."""
+    return _command("read_sketch", {"name": name})
+
+
+@mcp.tool()
+def solidworks_extrude_sketch(name: str, depth_mm: float | None = None,
+                              reverse: bool = False, up_to: str | None = None) -> dict:
+    """Extrude an existing sketch of the active part by name: depth_mm along
+    its normal (reverse=True the other way), or up_to='next' to end on the
+    next face of the part."""
+    params = {"name": name, "reverse": reverse}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if up_to:
+        params["up_to"] = up_to
+    return _command("extrude_sketch", params)
+
+
+@mcp.tool()
+def solidworks_cut_sketch(name: str, depth_mm: float | None = None,
+                          reverse: bool = False) -> dict:
+    """Cut an existing sketch of the active part by name into the body:
+    depth_mm deep, or through all when depth_mm is None."""
+    params = {"name": name, "reverse": reverse}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    return _command("cut_sketch", params)
+
+
+@mcp.tool()
+def solidworks_add_extruded_profile(points_mm: list, depth_mm: float,
+                                    rotate_deg: float = 0.0, about_mm: list | None = None,
+                                    draft_deg: float = 0.0, merge: bool = True,
+                                    corner_radii_mm=None, name: str | None = None) -> dict:
+    """Extrude a closed polygon profile on the Front Plane. Points are
+    [x, y] in mm, auto-closed. rotate_deg turns the profile about about_mm
+    first; draft_deg tapers the walls; merge=False keeps a separate body;
+    corner_radii_mm rounds corners (one radius, or one per vertex; convex
+    corners only)."""
+    params = {"points": points_mm, "depth": depth_mm, "rotate": rotate_deg,
+              "draft": draft_deg, "merge": merge}
+    if about_mm:
+        params["about"] = about_mm
+    if corner_radii_mm is not None:
+        params["corner_radii"] = corner_radii_mm
+    if name:
+        params["name"] = name
+    return _command("add_extruded_profile", params)
+
+
+@mcp.tool()
+def solidworks_cut_profile(points_mm: list, depth_mm: float | None = None,
+                           rotate_deg: float = 0.0, about_mm: list | None = None,
+                           corner_radii_mm=None, name: str | None = None) -> dict:
+    """Cut a polygonal pocket from the +Z (top) face: blind by depth_mm, or
+    through all when depth_mm is None. Points are global [x, y] in mm;
+    rotate_deg and corner_radii_mm work as in add_extruded_profile."""
+    params = {"points": points_mm, "rotate": rotate_deg}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if about_mm:
+        params["about"] = about_mm
+    if corner_radii_mm is not None:
+        params["corner_radii"] = corner_radii_mm
+    if name:
+        params["name"] = name
+    return _command("cut_profile", params)
+
+
+@mcp.tool()
+def solidworks_add_extruded_spline(points_mm: list, depth_mm: float,
+                                   name: str | None = None) -> dict:
+    """Extrude a smooth CLOSED spline through the given [x, y] points on the
+    Front Plane (organic shapes: cams, free-form bosses). The measured
+    volume is the truth - a spline's area is not analytic."""
+    params = {"points": points_mm, "depth": depth_mm}
+    if name:
+        params["name"] = name
+    return _command("add_extruded_spline", params)
+
+
+@mcp.tool()
+def solidworks_add_hole_on_face(diameter_mm: float, x_mm: float, y_mm: float, z_mm: float,
+                                face: str = "+z", depth_mm: float | None = None,
+                                name: str | None = None) -> dict:
+    """Drill a hole on any planar face, centred at the 3D point (x, y, z)
+    which must lie on that face. face is a direction '+x'/'-x'/'+y'/'-y'/
+    '+z'/'-z' (add ':inner' for the cavity-side face); the face through the
+    point is used, so a pocket floor or step works. Through all, or blind
+    by depth_mm."""
+    params = {"diameter": diameter_mm, "face": face,
+              "x": x_mm, "y": y_mm, "z": z_mm}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if name:
+        params["name"] = name
+    return _command("add_hole_on_face", params)
+
+
+@mcp.tool()
+def solidworks_add_boss_on_face(diameter_mm: float, x_mm: float, y_mm: float, z_mm: float,
+                                height_mm: float, face: str = "+z",
+                                name: str | None = None) -> dict:
+    """Grow a round boss (standoff, peg) height_mm out of any planar face,
+    centred at the 3D point (x, y, z) on that face. Face selection as in
+    add_hole_on_face."""
+    params = {"diameter": diameter_mm, "face": face, "x": x_mm, "y": y_mm,
+              "z": z_mm, "height": height_mm}
+    if name:
+        params["name"] = name
+    return _command("add_boss_on_face", params)
+
+
+@mcp.tool()
+def solidworks_add_extruded_profile_on_face(points_mm: list, depth_mm: float,
+                                            face: str = "+z", corner_radii_mm=None,
+                                            name: str | None = None) -> dict:
+    """Grow a polygon boss depth_mm out of any planar face. Points are 3D
+    [x, y, z] vertices lying on the face; corner_radii_mm as in
+    add_extruded_profile."""
+    params = {"points": points_mm, "face": face, "depth": depth_mm}
+    if corner_radii_mm is not None:
+        params["corner_radii"] = corner_radii_mm
+    if name:
+        params["name"] = name
+    return _command("add_extruded_profile_on_face", params)
+
+
+@mcp.tool()
+def solidworks_cut_profile_on_face(points_mm: list, face: str = "+z",
+                                   depth_mm: float | None = None, corner_radii_mm=None,
+                                   name: str | None = None) -> dict:
+    """Cut a polygon pocket on any planar face: blind by depth_mm, or
+    through all when depth_mm is None. Points are 3D [x, y, z] vertices
+    lying on the face."""
+    params = {"points": points_mm, "face": face}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if corner_radii_mm is not None:
+        params["corner_radii"] = corner_radii_mm
+    if name:
+        params["name"] = name
+    return _command("cut_profile_on_face", params)
+
+
+@mcp.tool()
+def solidworks_cut_offset_pocket(x_mm: float, y_mm: float, z_mm: float, rim_mm: float,
+                                 face: str = "+z", depth_mm: float | None = None,
+                                 name: str | None = None) -> dict:
+    """Pocket a planar face leaving a rim of rim_mm along its outline (the
+    outline is offset inwards, curves included; holes in the face stay
+    holes). The face is the one facing `face` through (x, y, z). Blind by
+    depth_mm, or through all when None."""
+    params = {"face": face, "x": x_mm, "y": y_mm, "z": z_mm, "rim": rim_mm}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if name:
+        params["name"] = name
+    return _command("cut_offset_pocket", params)
+
+
+@mcp.tool()
+def solidworks_add_extruded_slot(start_mm: list, end_mm: list, width_mm: float,
+                                 depth_mm: float, name: str | None = None) -> dict:
+    """Extrude a slot (stadium) on the Front Plane: half circles of diameter
+    width_mm centred on start_mm and end_mm ([x, y] in mm), joined by
+    straight sides. For rounded tabs, lugs and links."""
+    params = {"start": start_mm, "end": end_mm, "width": width_mm, "depth": depth_mm}
+    if name:
+        params["name"] = name
+    return _command("add_extruded_slot", params)
+
+
+@mcp.tool()
+def solidworks_cut_slot(length_mm: float, width_mm: float, x_mm: float, y_mm: float,
+                        angle_deg: float = 0.0, depth_mm: float | None = None,
+                        name: str | None = None) -> dict:
+    """Cut a straight slotted hole (obround) on the +Z face, centred at
+    global (x_mm, y_mm): length_mm is centre-to-centre of the end arcs,
+    angle_deg rotates it in the face plane. Blind by depth_mm, or through
+    all when None."""
+    params = {"length": length_mm, "width": width_mm, "x": x_mm, "y": y_mm,
+              "angle": angle_deg}
+    if depth_mm is not None:
+        params["depth"] = depth_mm
+    if name:
+        params["name"] = name
+    return _command("cut_slot", params)
+
+
+# ---------------- Batch-2B tools (ported from hjbaard/solidworks-mcp, MIT) ----------------
+
+@mcp.tool()
+def solidworks_add_swept_pipe(path_mm: list, diameter_mm: float,
+                              bend_radius_mm: float = 0.0, smooth: bool = False,
+                              name: str | None = None) -> dict:
+    """Sweep a round pipe/tube/rod along a 2D path on the Front Plane.
+    path_mm is the centreline [[x, y], ...] in mm; interior corners need
+    bend_radius_mm (the elbow radius); smooth=True runs a spline through
+    the points instead. Volume = pi*(d/2)^2 * path length."""
+    params = {"path": path_mm, "diameter": diameter_mm,
+              "bend_radius": bend_radius_mm, "smooth": smooth}
+    if name:
+        params["name"] = name
+    return _command("add_swept_pipe", params)
+
+
+@mcp.tool()
+def solidworks_add_swept_profile(profile_mm: list, path_mm: list,
+                                 bend_radius_mm: float = 0.0, corner_radii_mm=None,
+                                 name: str | None = None) -> dict:
+    """Sweep a closed cross-section profile along a 2D path. profile_mm is
+    [[u, v], ...] in mm, drawn on the Right plane (u along world -Z, v
+    along world +Y), centred near the origin. path_mm [[x, y], ...] on the
+    Front Plane MUST start at the origin (0, 0) heading +X.
+    bend_radius_mm rounds path corners; corner_radii_mm rounds profile
+    corners."""
+    params = {"profile": profile_mm, "path": path_mm, "bend_radius": bend_radius_mm}
+    if corner_radii_mm is not None:
+        params["corner_radii"] = corner_radii_mm
+    if name:
+        params["name"] = name
+    return _command("add_swept_profile", params)
+
+
+@mcp.tool()
+def solidworks_add_lofted_solid(profiles: list, heights_mm: list,
+                                name: str | None = None) -> dict:
+    """Loft (blend) 2+ closed profiles stacked along +Z. Each profile is
+    either {"points": [[x, y], ...]} (a polygon) or {"center": [x, y],
+    "diameter": d} (a circle), in Front-plane coordinates. heights_mm are
+    the +Z offsets: same length as profiles, strictly increasing, first
+    one 0. Give polygons in a consistent vertex order/orientation to
+    avoid a twisted blend."""
+    params = {"profiles": profiles, "heights": heights_mm}
+    if name:
+        params["name"] = name
+    return _command("add_lofted_solid", params)
+
+
+@mcp.tool()
+def solidworks_loft_sketches(sketches: list, name: str | None = None) -> dict:
+    """Loft through 2+ existing closed sketches of the part, by name, in
+    order (on any planes, so a loft can run in any direction). Each sketch
+    is picked at its first segment's start: start the sketches at
+    matching corners to keep the loft from twisting."""
+    params = {"sketches": sketches}
+    if name:
+        params["name"] = name
+    return _command("loft_sketches", params)
+
+
+@mcp.tool()
+def solidworks_add_rib(start_mm: list, end_mm: list, toward_mm: list,
+                       thickness_mm: float, z_mm: float = 0.0,
+                       name: str | None = None) -> dict:
+    """Add a straight rib (gusset) in a plane parallel to the Front plane
+    at z_mm. The rib's free edge runs start_mm -> end_mm ([x, y],
+    Front-plane coordinates); it grows toward toward_mm (any point on
+    the side to fill, e.g. an L-bracket's inner corner) until it meets
+    the part, thickness_mm thick and centred on the plane. A triangular
+    gusset with legs a and b adds a*b/2 * thickness."""
+    params = {"start": start_mm, "end": end_mm, "toward": toward_mm,
+              "thickness": thickness_mm, "z": z_mm}
+    if name:
+        params["name"] = name
+    return _command("add_rib", params)
+
+
+@mcp.tool()
+def solidworks_add_full_round(x_mm: float, y_mm: float, z_mm: float,
+                              face: str = "+z", name: str | None = None) -> dict:
+    """Round a face off completely: a fillet tangent to the planar face
+    facing `face` through (x, y, z) and to the two opposite flat side
+    faces along it that lie closest together (e.g. the top of a rib).
+    Its radius is half their distance apart (returned as width_mm);
+    there is no radius parameter."""
+    params = {"face": face, "x": x_mm, "y": y_mm, "z": z_mm}
+    if name:
+        params["name"] = name
+    return _command("add_full_round", params)
 
 
 if __name__ == "__main__":
