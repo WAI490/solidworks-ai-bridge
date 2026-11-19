@@ -1,0 +1,114 @@
+# SolidWorks AI Bridge
+
+**Chat with an AI inside SolidWorks — and watch it build real parts.**
+
+A SolidWorks add-in that lets a language model drive SolidWorks through the
+local COM API: type *"build a mounting plate, 100×80×8, centre bore Ø16, four
+Ø5 corner holes, R5 fillets — and report the measured volume"* and the part is
+actually created, then verified against measured mass properties.
+No 3DEXPERIENCE, no cloud CAD services, no licence check beyond your own
+SolidWorks install — everything runs locally.
+
+Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
+[START_HERE_FA.md](START_HERE_FA.md)
+
+## Status — v1.0.0, verified live
+
+Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
+(rev 34.3.2), Visual Studio 2026, Windows 11:
+
+- Add-in self-test: 10 mm cube measured at exactly 1000 mm³.
+- Chat pane build: cylinder r25×h40 → measured 78539.816 mm³ (= π·25²·40).
+- Acceptance test: mounting plate built by the AI through this project's own
+  tools → measured **61,591.505 mm³** vs 61,591.5 mm³ hand-computed.
+- Same plate rebuilt by an **open-weight model** (NVIDIA Nemotron 3.5 Super
+  120B via NVIDIA's API) through the pane's OpenAI-compatible mode.
+
+## Three ways to drive it
+
+| Path | What you use | Notes |
+|---|---|---|
+| **Chat pane inside SolidWorks** | The "SolidWorks AI Chat" Task Pane | No terminal at all. Gemini, or any OpenAI-compatible server (Chat Completions **and** Responses API): Ollama / LM Studio locally, OpenRouter, Groq, DeepSeek, NVIDIA NIM. |
+| **MCP server** | Claude, Cursor, Gemini CLI, Codex, Cline... | Standard MCP (stdio); optional HTTP link mode (`http://localhost:8000/mcp`) and a Cloudflare-tunnel public link (see the security warning in `McpServer/LINK_MODE_FA.md`). |
+| **Localhost bridge** | Any script | `POST http://localhost:8765/command` with `{"action": ..., "params": {...}}`. `McpServer/probe.py` is a ready-made CLI for it. |
+
+## Tools (38 actions)
+
+- **Core:** ping, get_info, new_part, new_assembly, create_box,
+  create_cylinder, list_features, get_mass_properties, save_as, export_file,
+  save_screenshot, open, rebuild, close_active, selftest.
+- **Modelling (batch 1):** add_disc, add_cone, add_extruded_profile_on_plane,
+  cut_profile_through_plane, add_revolved_profile, add_hole,
+  add_counterbore_hole, add_fillet, add_chamfer, add_shell, add_mirror,
+  add_linear_pattern, add_circular_pattern, add_plane, set_material,
+  set_appearance, list_bodies, list_faces, list_edges, get_bounding_box,
+  measure_distance, delete_feature, suppress_feature, unsuppress_feature.
+- Frame convention: parts are centred on the origin in X/Y and grow towards
+  +Z; holes are drilled on the +Z (top) face at global (x, y). Sizes in mm.
+  Create operations report **measured** volume/centre of mass, so the model
+  (and you) can verify the result instead of trusting the request.
+
+Roadmap (see `PORT_PLAN_FA.md`): batch 2 — interactive sketch sessions,
+on-face features, loft/sweep/rib, Hole Wizard, threads, dimensions/equations;
+batch 3 — assembly mates and drawings.
+
+## Architecture
+
+```
+AI client (pane / MCP host / script)
+        │  function calling · MCP · HTTP
+        ▼
+Chat clients (C#)  ·  McpServer/server.py (Python)
+        │  HTTP on localhost:8765 (local only)
+        ▼
+SolidWorksAIAddin (C#) — runs inside SolidWorks
+        │  SolidWorks COM API (main thread, busy-retry)
+        ▼
+     SolidWorks
+```
+
+## Quick start
+
+**Prerequisites:** Windows; SolidWorks (verified on 2026 SP3.2; the COM API
+surface used is stable across recent versions); Visual Studio 2022 or 2026
+with the *.NET desktop development* workload; Python 3.10+ for the MCP server.
+
+1. **Build** — open `SolidWorksAIAddin/SolidWorksAIAddin.csproj`, set
+   *Release / x64*, build. **Close SolidWorks first** — it locks the output
+   DLL. If your SolidWorks is installed in a non-default path, fix the three
+   `SolidWorks.Interop.*` HintPaths in the csproj (default:
+   `C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS\api\redist\`).
+2. **Register** — run `SolidWorksAIAddin/Register.bat` **as Administrator**,
+   open SolidWorks → *Tools → Add-ins* → tick **SolidWorks AI Bridge**
+   (second column = load at startup).
+3. **Smoke test (no AI)** — `python examples/test_client.py` should ping the
+   bridge and build a verified box.
+4. **Chat pane** — open the *SolidWorks AI Chat* Task Pane tab, pick a
+   provider, paste your key, press **Save**, type a request.
+   Keys are stored only in user environment variables — never in this repo.
+5. **MCP (optional)** — `cd McpServer && pip install -r requirements.txt`
+   (keep `mcp<2`), then point your MCP host at `server.py`
+   (example: `McpServer/mcp_config.example.json`).
+
+Gemini note: pin `gemini-2.5-flash` — the Gemini 3 preview models returned
+empty responses on the development connection, and free-tier quotas are
+per-model per-day (switching the model in the pane switches the bucket).
+
+## Security
+
+- The bridge listens on **localhost only**; nothing is exposed to the network.
+- No API keys in code or project files — environment variables only.
+- The optional public-link mode exposes full control of your SolidWorks to
+  anyone holding the link. Read `McpServer/LINK_MODE_FA.md` before using it.
+
+## Credits
+
+Batch-1 modelling operations were re-implemented in C# from
+[hjbaard/solidworks-mcp](https://github.com/hjbaard/solidworks-mcp) (MIT);
+techniques were also borrowed from soheil-mp's C# project (MIT).
+Full attribution: [NOTICE.md](NOTICE.md). Prior-art comparison:
+[COMPARISON_FA.md](COMPARISON_FA.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

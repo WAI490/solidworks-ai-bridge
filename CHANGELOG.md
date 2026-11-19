@@ -1,0 +1,57 @@
+# Changelog
+
+## [1.0.0] - 2026-11-20
+
+First public release. Everything below was built and **verified live** on
+SOLIDWORKS Design Premium 2026 SP3.2 (revision 34.3.2).
+
+### Add-in core
+- C# (.NET Framework 4.8, x64) SolidWorks add-in with a localhost bridge
+  (`localhost:8765`) and a Python MCP server (stdio + optional HTTP link mode).
+- 14 core actions: ping, info, new part/assembly, box, cylinder, feature list,
+  measured mass properties, save, export (STEP/STL/IGES...), screenshot,
+  self-test (10 mm cube = exactly 1000 mm³), open, rebuild, close.
+- Commands run on SolidWorks' main thread (`MainThreadDispatcher`) with
+  COM busy-retry (`OleMessageFilter`); create operations verify their result
+  against measured mass properties.
+
+### In-SolidWorks chat pane (Phase 2)
+- A "SolidWorks AI Chat" Task Pane: type inside SolidWorks, the model builds
+  the part, the answer (with measured values) appears in the pane.
+  No terminal involved. UI styled to match SolidWorks (PropertyManager-style
+  group headers, status dot, native palette).
+- Verified: cylinder r25 x h40 built from the pane, measured volume
+  78539.816 mm³ (exactly pi*25^2*40).
+
+### Batch 1 - ported modelling tools (38 of 88 covered)
+- 23 tools re-implemented in C# from hjbaard/solidworks-mcp (MIT, see
+  NOTICE.md): disc, cone, profile extrude/cut on datum planes, revolved
+  profile, holes + counterbore, fillet, chamfer, shell, mirror, linear and
+  circular patterns, datum planes, material, appearance, body/face/edge
+  listing, bounding box, distance measurement, feature delete/suppress.
+- Acceptance test passed exactly: mounting plate 100x80x8 with a 16 mm centre
+  bore, four 5 mm corner holes and R5 fillets measured **61,591.505 mm³**
+  against a hand-computed 61,591.5 mm³.
+
+### Model providers in the pane
+- Gemini (function calling; pin `gemini-2.5-flash` - the Gemini 3 preview
+  models returned empty responses on the test connection).
+- OpenAI-compatible, two wire protocols: Chat Completions and the Responses
+  API. Works with Ollama / LM Studio locally and with OpenRouter, Groq,
+  DeepSeek and NVIDIA NIM in the cloud.
+- Verified end-to-end with an open-weight model: NVIDIA
+  `nemotron-3.5-super-vl-120b-a12b` rebuilt the mounting plate and reported
+  the measured volume as exactly 61,591.5 mm³.
+- Per-provider settings persist in user environment variables; API keys are
+  never stored in code or project files.
+
+### Tools
+- `McpServer/probe.py` - send one bridge action from the command line and see
+  the full JSON result (including the real error message) when debugging.
+
+### Known notes
+- Some third-party relays restrict which clients may connect (one tested
+  relay accepts only whitelisted coding agents such as Codex / Cline); for
+  those, drive this project's MCP server from that client instead of the pane.
+- Free-tier Gemini quotas are per model per day; switching the model in the
+  pane is the built-in workaround.

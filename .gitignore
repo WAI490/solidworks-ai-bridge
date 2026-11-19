@@ -1,0 +1,28 @@
+# Build output
+bin/
+obj/
+*.dll
+*.exe
+*.pdb
+*.user
+*.suo
+.vs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local secrets / machine-specific settings (keys live in env vars only)
+.env
+settings.json
+settings_hjbaard.json
+
+# SolidWorks test outputs
+*.sldprt
+*.sldasm
+*.slddrw
+*.stl
+*.step
+*.stp
+*.bmp

@@ -1,0 +1,5 @@
+# Pin to the 1.x line: in mcp 2.x, FastMCP was renamed to MCPServer and the
+# APIs changed, so v1 code (from mcp.server.fastmcp import FastMCP) breaks.
+# Field-verified 2026-11-19: installing "mcp>=1.2.0" pulled 2.x and the server
+# failed to start with exactly that ModuleNotFoundError; "mcp<2" fixes it.
+mcp>=1.2.0,<2
