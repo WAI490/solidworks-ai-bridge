@@ -12,7 +12,7 @@ SolidWorks install — everything runs locally.
 Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 [START_HERE_FA.md](START_HERE_FA.md)
 
-## Status — v1.0.0, verified live
+## Status — v1.1.0, verified live
 
 Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 (rev 34.3.2), Visual Studio 2026, Windows 11:
@@ -23,6 +23,11 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
   tools → measured **61,591.505 mm³** vs 61,591.5 mm³ hand-computed.
 - Same plate rebuilt by an **open-weight model** (NVIDIA Nemotron 3.5 Super
   120B via NVIDIA's API) through the pane's OpenAI-compatible mode.
+- Batch 2A acceptance: L-profile extrude exactly 16,000 mm³ → on-face hole
+  15,497.345 mm³ → slot 14,700.996 mm³, bounding box exactly 60×40×10.
+- Batch 2B acceptance (all five): swept pipe 7,348.338 mm³, swept profile
+  7,570.796 mm³, loft exactly 28,000 mm³, rib exactly 16,300 mm³, full
+  round 15,445.487 mm³.
 
 ## Three ways to drive it
 
@@ -110,7 +115,7 @@ per-model per-day (switching the model in the pane switches the bucket).
 
 ## Credits
 
-Batch-1 modelling operations were re-implemented in C# from
+The ported modelling operations (batches 1–2B) were re-implemented in C# from
 [hjbaard/solidworks-mcp](https://github.com/hjbaard/solidworks-mcp) (MIT);
 techniques were also borrowed from soheil-mp's C# project (MIT).
 Full attribution: [NOTICE.md](NOTICE.md). Prior-art comparison:
