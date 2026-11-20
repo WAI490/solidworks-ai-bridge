@@ -477,7 +477,8 @@ namespace SolidWorksAIAddin
         /// <summary>Select edges by rule (hjbaard's selector idea):
         /// "all" | "x"/"y"/"z" (straight edges parallel to that axis;
         /// "vertical" = z) | "top" / "bottom" (straight edges on the
-        /// highest / lowest Z) | "2,5" (indices, as reported by list_edges).
+        /// highest / lowest Z, plus circular rims lying in that plane) |
+        /// "2,5" (indices, as reported by list_edges).
         /// Returns how many edges were selected.</summary>
         private int SelectEdges(ModelDoc2 doc, Body2 body, string rule)
         {
@@ -504,17 +505,46 @@ namespace SolidWorksAIAddin
             }
             else if (rule == "top" || rule == "bottom")
             {
-                var box = (double[])((PartDoc)doc).GetPartBox(true);
-                double zTarget = rule == "top" ? box[5] : box[2];
+                // Derive the target height from the edges themselves: the
+                // part box can differ from the exact B-rep heights by more
+                // than the match tolerance, which silently matched nothing.
+                double zTarget = rule == "top" ? double.MinValue : double.MaxValue;
+                foreach (object eo in edges)
+                {
+                    var ec = (Curve)((Edge)eo).GetCurve();
+                    if (ec.IsLine())
+                    {
+                        var sv = (double[])((Vertex)((Edge)eo).GetStartVertex()).GetPoint();
+                        var ev = (double[])((Vertex)((Edge)eo).GetEndVertex()).GetPoint();
+                        zTarget = rule == "top" ? Math.Max(zTarget, Math.Max(sv[2], ev[2]))
+                                                : Math.Min(zTarget, Math.Min(sv[2], ev[2]));
+                    }
+                    else if (ec.IsCircle())
+                    {
+                        var cp0 = (double[])ec.CircleParams;
+                        if (Math.Abs(Math.Abs(cp0[5]) - 1.0) < 1e-6)
+                            zTarget = rule == "top" ? Math.Max(zTarget, cp0[2]) : Math.Min(zTarget, cp0[2]);
+                    }
+                }
                 foreach (object eo in edges)
                 {
                     var edge = (Edge)eo;
                     var curve = (Curve)edge.GetCurve();
-                    if (!curve.IsLine()) continue;
-                    var s = (double[])((Vertex)edge.GetStartVertex()).GetPoint();
-                    var e = (double[])((Vertex)edge.GetEndVertex()).GetPoint();
-                    if (Math.Abs(s[2] - zTarget) < 1e-6 && Math.Abs(e[2] - zTarget) < 1e-6)
-                        chosen.Add(edge);
+                    if (curve.IsLine())
+                    {
+                        var s = (double[])((Vertex)edge.GetStartVertex()).GetPoint();
+                        var e = (double[])((Vertex)edge.GetEndVertex()).GetPoint();
+                        if (Math.Abs(s[2] - zTarget) < 1e-6 && Math.Abs(e[2] - zTarget) < 1e-6)
+                            chosen.Add(edge);
+                    }
+                    else if (curve.IsCircle())
+                    {
+                        // Round rims (e.g. the top of a cylinder): the circle
+                        // lies in the horizontal plane at the target height.
+                        var cp = (double[])curve.CircleParams; // centre, axis, radius (m)
+                        if (Math.Abs(cp[2] - zTarget) < 1e-6 && Math.Abs(Math.Abs(cp[5]) - 1.0) < 1e-6)
+                            chosen.Add(edge);
+                    }
                 }
             }
             else

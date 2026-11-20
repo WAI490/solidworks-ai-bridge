@@ -907,7 +907,7 @@ namespace SolidWorksAIAddin
             }
             double target = pointMm[0] * n[0] + pointMm[1] * n[1] + pointMm[2] * n[2];
             Face2 bestFace = null;
-            double bestDist = double.MaxValue;
+            double bestScore = double.MaxValue;
             for (int i = 0; i < facing.Count; i++)
             {
                 if (Math.Abs(positions[i] - target) > 0.1) continue;
@@ -921,7 +921,22 @@ namespace SolidWorksAIAddin
                     double dz = cp[2] * 1000 - pointMm[2];
                     d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
                 }
-                if (d < bestDist) { bestDist = d; bestFace = facing[i]; }
+                // A face whose box actually contains the point (in the two
+                // axes across the normal) beats any same-plane neighbour:
+                // several faces can share one plane (a strap top and a
+                // pocket floor at the same height), and a closest-point tie
+                // otherwise picks whichever the body happens to list first,
+                // landing the sketch on the wrong face.
+                var fb = (double[])facing[i].GetBox();
+                bool contains = true;
+                for (int a = 0; a < 3; a++)
+                {
+                    if (Math.Abs(n[a]) > 0.5) continue;
+                    if (pointMm[a] < fb[a] * 1000 - 0.05 || pointMm[a] > fb[a + 3] * 1000 + 0.05)
+                        contains = false;
+                }
+                double score = (contains ? 0 : 1e9) + d;
+                if (score < bestScore) { bestScore = score; bestFace = facing[i]; }
             }
             return bestFace;
         }

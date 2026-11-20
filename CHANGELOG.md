@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.2] - 2026-11-20
+
+- Fix: fillet/chamfer edge selectors "top"/"bottom" now work on round parts — circular rims lying in the top/bottom plane are matched too, and the target height is derived from the edges themselves instead of the part box (which silently mismatched and matched nothing). Verified live: chamfer with edges=top on a cylinder, first try.
+- Fix: on-face tools (add_hole_on_face and family) pick the face whose box actually contains the given point when several faces share one plane (e.g. a strap top and a pocket floor at the same height), instead of whichever tied face the body lists first.
+
 ## [1.4.1] - 2026-11-20
 
 - Custom add-in icon (the project's eye logo, transparent background): shown in the Task Pane tab (CreateTaskpaneView3 image list, 20-128 px PNGs) and in the Tools > Add-ins dialog (16x16 PNG + registry Icon Path).
