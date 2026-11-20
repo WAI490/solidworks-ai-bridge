@@ -12,7 +12,7 @@ SolidWorks install — everything runs locally.
 Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 [START_HERE_FA.md](START_HERE_FA.md)
 
-## Status — v1.2.0, verified live
+## Status — v1.3.0, verified live
 
 Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 (rev 34.3.2), Visual Studio 2026, Windows 11:
@@ -35,6 +35,12 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 - Chat pane redesigned with the ui-ux-pro-max design system (navy/blue
   tokens in `design-system/`): DPI-proof labels, RTL rendering for Persian
   replies, Base URL presets, show/hide API key.
+- Batch 2D acceptance (all exact): dimension 8→12 mm = 96,000 mm³ and a
+  negative value refused; equations '"L" = 50' driving the thickness to
+  80,000 mm³, L=60 → 96,000 mm³, a direct set on the driven dimension
+  refused with the equation named; split + combine add back to
+  120,000 mm³; combine subtract exactly 72,000 mm³; feature reorder
+  restoring 62,391.505 mm³.
 
 ## Three ways to drive it
 
@@ -44,7 +50,7 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 | **MCP server** | Claude, Cursor, Gemini CLI, Codex, Cline... | Standard MCP (stdio); optional HTTP link mode (`http://localhost:8000/mcp`) and a Cloudflare-tunnel public link (see the security warning in `McpServer/LINK_MODE_FA.md`). |
 | **Localhost bridge** | Any script | `POST http://localhost:8765/command` with `{"action": ..., "params": {...}}`. `McpServer/probe.py` is a ready-made CLI for it. |
 
-## Tools (63 actions)
+## Tools (72 actions)
 
 - **Core:** ping, get_info, new_part, new_assembly, create_box,
   create_cylinder, list_features, get_mass_properties, save_as, export_file,
@@ -65,13 +71,17 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 - **Hole Wizard / threads / text (batch 2C):** add_hole_wizard (ISO
   clearance, counterbore, countersink, tapped — cosmetic or modeled),
   add_thread (metric, internal/external), add_text_on_face (emboss/engrave).
+- **Dimensions / equations / bodies (batch 2D):** list_dimensions,
+  set_dimension (write-verify-restore, with the refusal reason),
+  list_equations, set_equation, set_equations, delete_equation,
+  combine_bodies (add/subtract/common), split_body, reorder_feature.
 - Frame convention: parts are centred on the origin in X/Y and grow towards
   +Z; holes are drilled on the +Z (top) face at global (x, y). Sizes in mm.
   Create operations report **measured** volume/centre of mass, so the model
   (and you) can verify the result instead of trusting the request.
 
-Roadmap (see `PORT_PLAN_FA.md`): batch 2D — dimensions/equations,
-combine/split, feature reorder; batch 3 — assembly mates and drawings.
+Roadmap (see `PORT_PLAN_FA.md`): batch 3 — assembly tools and mates,
+drawings, printability and mesh checks.
 
 ## Architecture
 

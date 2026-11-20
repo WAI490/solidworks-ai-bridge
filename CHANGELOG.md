@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.0] - 2026-11-20
+
+### Batch 2D - dimensions, equations, combine/split, reorder (72 of 88 covered)
+- list_dimensions / set_dimension: dimensions in the 'D1@Feature' form;
+  set writes, rebuilds, verifies and restores on refusal, reporting why
+  (equation-driven, reference dimension, impossible value).
+- list_equations / set_equation / set_equations / delete_equation:
+  global variables and dimension equations, replace-in-place by name,
+  all-or-nothing with rollback, broken-equation detection.
+- combine_bodies (add / subtract / common) and split_body.
+- reorder_feature: move a feature before another, reference-geometry
+  parents travel with it, original order restored on refusal.
+- Verified live (all acceptance tests exact): dimension 8->12 mm =
+  96,000 mm3; equation chain 80,000 -> 96,000 mm3; split + combine add
+  120,000 mm3; combine subtract 72,000 mm3; reorder 62,391.505 mm3.
+- Implementation notes: split uses the Intersect recipe (PreSplitBody /
+  PostSplitBody create nothing from C# on SW2026); combine tries a
+  sequence of call variants, selection marks first.
+
 ## [1.2.0] - 2026-11-20
 
 ### Batch 2C - Hole Wizard, threads, text on face (63 of 88 covered)

@@ -365,6 +365,35 @@ namespace SolidWorksAIAddin
             list.Add(FnFull("add_text_on_face", "Engrave text into a planar face, or emboss it (emboss=true). (x, y, z) is the text's lower-left corner on the face named by 'face'; the text runs along the face sketch's horizontal axis. height is the character height in mm, depth how deep the letters go or how high they stand. Letters have no hand calculation, so the result gives text_area_mm2 = volume change / depth. font is an installed font name (default SolidWorks' own).",
                 Obj("text", Str("", "The text to engrave/emboss"), "face", Str("", "Face direction (default '+z')"), "x", Num("", "Lower-left X in mm"), "y", Num("", "Lower-left Y in mm"), "z", Num("", "Lower-left Z in mm"), "height", Num("", "Character height in mm"), "depth", Num("", "Engraving depth / emboss height in mm"), "emboss", Bool("Emboss instead of engraving"), "font", Str("", "Installed font name (optional)"), "name", Str("", "Name for the feature")),
                 new[] { "text", "x", "y", "z", "height", "depth" }));
+            // Batch-2D tools ported from hjbaard/solidworks-mcp (MIT):
+            // dimensions, equations, combine/split, feature reorder.
+            list.Add(FnFull("list_dimensions", "List every dimension in the part, feature by feature, in the 'D1@Feature' form set_dimension takes. Values are mm (angles in degrees); driving=false marks a reference (driven) dimension, which cannot be set. Optional 'contains' keeps only names/features holding that text.",
+                Obj("contains", Str("", "Filter text (optional)")),
+                new string[0]));
+            list.Add(FnFull("set_dimension", "Set a named driving dimension (e.g. 'D1@Boss-Extrude1'), rebuild and remeasure. value_mm is in degrees for an angle dimension. A value SolidWorks refuses is rolled back and the result says why (equation-driven, reference dimension, or an impossible value). broken_features names features that fail since the change.",
+                Obj("name", Str("", "Dimension name, e.g. 'D1@Boss-Extrude1'"), "value_mm", Num("", "New value in mm (degrees for an angle)")),
+                new[] { "name", "value_mm" }));
+            list.Add(FnFull("list_equations", "List the part's equations and global variables in order: index, equation text, the name it sets, its evaluated value, whether it is a global variable, and whether it is broken (names something that is gone).",
+                Obj(),
+                new string[0]));
+            list.Add(FnFull("set_equation", "Add one equation, or replace the one that sets the same name, then rebuild and remeasure. The equation is a SolidWorks equation string with the set name in double quotes, e.g. '\"D1@Boss-Extrude1\" = 25' or '\"L\" = 85'. Unlike set_dimension (a one-off value), this persists a relation in the model. A refused equation changes nothing.",
+                Obj("equation", Str("", "The equation string")),
+                new[] { "equation" }));
+            list.Add(FnFull("set_equations", "Add or replace several equations at once, then rebuild once. Each is a SolidWorks equation string ('\"name\" = expression'). One that sets a name already set replaces it in place. If any one is refused, the whole list is undone.",
+                Obj("equations", ArrStr("The equation strings")),
+                new[] { "equations" }));
+            list.Add(FnFull("delete_equation", "Delete an equation by the name it sets (e.g. 'L' or 'D1@Boss-Extrude1') or by its list_equations index, then rebuild and remeasure.",
+                Obj("equation", Str("", "Name the equation sets, or its index as a number")),
+                new[] { "equation" }));
+            list.Add(FnFull("combine_bodies", "Combine the part's solid bodies (names from list_bodies): operation 'add' joins the tool bodies into the main body, 'subtract' cuts them out of it, 'common' keeps only the overlap. tools defaults to every body except main.",
+                Obj("operation", Str("", "add | subtract | common"), "main", Str("", "Main body name"), "tools", ArrStr("Tool body names (optional)"), "name", Str("", "Name for the feature (default 'Combine')")),
+                new[] { "operation", "main" }));
+            list.Add(FnFull("split_body", "Split the part's body into two bodies along a plane: 'front', 'top', 'right', or the name of a plane made by add_plane. Both pieces stay in the part; the result lists the body names.",
+                Obj("plane", Str("", "front | top | right | plane name"), "name", Str("", "Name for the feature (default 'Split')")),
+                new[] { "plane" }));
+            list.Add(FnFull("reorder_feature", "Move a history feature (with its sketch) to just before another feature in the tree, then rebuild and remeasure. Moving a boss before the cuts that pierce it makes them cut through it. Refused - with the part left as it was - when the feature is built on something at or after that place.",
+                Obj("name", Str("", "Feature to move"), "before", Str("", "Feature to land before")),
+                new[] { "name", "before" }));
 
             return list;
         }

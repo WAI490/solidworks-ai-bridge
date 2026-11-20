@@ -11,7 +11,7 @@ FeatureCircularPattern، InsertRefPlane و ...).
 پورت در بچ‌های تست‌شده انجام می‌شود: هر بچ اول روی سیستم کاربر بیلد و با یک
 قطعه واقعی راستی‌آزمایی می‌شود، بعد بچ بعدی.
 
-## وضعیت: ۶۳ از ۸۸ پوشش داده شده (بچ ۱ + ۲-الف + ۲-ب + ۲-ج، ۲۰ نوامبر ۲۰۲۶)
+## وضعیت: ۷۲ از ۸۸ پوشش داده شده (بچ ۱ + ۲-الف + ۲-ب + ۲-ج + ۲-د، ۲۰ نوامبر ۲۰۲۶) — بچ ۲-د کامل تأیید شد؛ فقط بچ ۳ مانده
 
 ### بچ ۱ — هسته مدل‌سازی (✅ تأیید زنده ۲۰۲۶-۱۱-۲۰: بیلد موفق، تست MountingPlate کامل — ۵ کات + فیلت، بدون اسکچ یتیم)
 `CommandsFeatures.cs` + ابزار متناظر در سرور MCP و پنل چت:
@@ -117,10 +117,65 @@ add_hole_wizard (کلیرنس ISO 273، کانتربور ISO 4762، کانترس
 ۶) جعبه 60×40×10 + add_text_on_face متن «A1» ارتفاع ۸ عمق ۱.۵ حکاکی روی
 +z در (−25,−16,10) ← حجم کم می‌شود و text_area_mm2 بزرگ‌تر از صفر است
 
-### بچ ۲-د — (بعدی)
+### بچ ۲-د — ✅ کامل تأیید شد (۲۰ نوامبر ۲۰۲۶)
 reorder_feature,
 list_dimensions, set_dimension, list_equations, set_equation,
 set_equations, delete_equation, combine_bodies, split_body
+
+فایل جدید `CommandsFeatures5.cs`؛ دیسپچر بچ ۲-ج به `ExecutePorted5` می‌افتد.
+مرجع: hjbaard (ابعاد session.py:4302، معادلات 4433–4560، لیست ابعاد 4585،
+جابه‌جایی 4928، ترکیب/شکافت 5479–5545) + شکل‌های C# تأییدشده‌ی soheil-mp
+(ایندکسرهای IEquationMgr، ‏`IDimension.GetType()`، ‏`GetErrorCode2(out bool)`).
+
+- **list_dimensions**: پیمایش فیچرها و زیرفیچرها و DisplayDimensionها؛
+  نام `FullName` (فرم `D1@Feature`)، مقدار mm یا درجه (زاویه‌ای وقتی
+  `GetType()==1`)، پرچم driving وقتی `DrivenState==2`؛ فیلتر contains.
+- **set_dimension**: گارد منفی برای ابعاد خطی؛ چرخه‌ی بنویس–ریبیلد–راستی‌آزمایی
+  با یک تلاش مجدد؛ اگر نگرفت، مقدار قبلی برمی‌گردد و دلیل گفته می‌شود
+  (معادله‌دار / driven / مقدار ناممکن). ساده‌سازی مستند نسبت به hjbaard:
+  بدون هندلینگ علامتِ مختصات نقطه‌ی اسکچ و بدون wrap زاویه‌ی میت.
+- **معادلات** (list/set/set‌ها/delete): ‏`AutomaticSolveOrder=true`،
+  اعتبارسنجی LHS همه قبل از هر تغییر، جایگزینی درجا بر اساس نام LHS،
+  ژورنال + رول‌بک کامل اگر یکی رد شد؛ حذف با نام یا ایندکس.
+- **combine_bodies**: ‏`InsertCombineFeature(op, main, [main, ...tools])`
+  (add=15903, subtract=15902, common=15901) — آرایه حتماً خودِ main را هم
+  دارد. فقط رسپی آرایه‌ای hjbaard؛ واریانت‌های selection-mark پورت نشد.
+- **split_body**: ⚠️ رسپی hjbaard ‏(`PreSplitBody/PostSplitBody`) از C# روی
+  SW2026 هیچی نساخت (یافته‌ی زنده‌ی soheil-mp، تأییدشده روی ماشین کاربر
+  2026-11-20 در تست اول). جایگزینِ تأییدشده: رسپی **Intersect** سویل —
+  انتخاب بادی‌ها (SOLIDBODY) و صفحه، ‏`PreIntersect2(false, 0)` و
+  ‏`PostIntersect(null, false, true)`؛ قطعه‌ها بادی جدا می‌مانند.
+- نتیجه‌ی تست زنده‌ی اول (2026-11-20): تست ۱ (ابعاد) ✅ کامل؛ تست ۲
+  (معادلات) ✅ با دو ایراد جزئی که همان شب فیکس شد: نام ابعاد پسوند سند
+  داشت (`D1@Boss@Part1.Part`) و با LHS معادله match نمی‌شد — حالا
+  list_dimensions نام کوتاه می‌دهد و matchها tolerant شدند و دلیل ردِ
+  set_dimension درست «follows the equation» می‌گوید.
+- **تأیید کامل (2026-11-20 04:02)**: تست ۲-ب ✅ (دلیل رد دقیقاً
+  «follows the equation "D1@Boss-Extrude1" = 10»)؛ split با رسپی
+  Intersect ✅ (دو بادی Split[1]/Split[2])؛ combine add ✅ — با صف
+  واریانت‌های soheil-mp (مارک ۱/۲ + ‏DispatchWrapper(null) اول صف)؛
+  combine subtract ✅ دقیقاً 72,000 (ابزار تمام عرض بود، پس ۲ بادی ماند —
+  درست هندسی است)؛ reorder ✅ ‏Pad1 قبل از Cut-Extrude1 و حجم
+  62,391.505. بچ ۲-د بسته شد: پوشش **72/88**.
+- **reorder_feature**: ‏`ReorderFeature(name, place, 2=swMoveBefore)`؛
+  مقصد = زودترینِ فیچر مقصد و اسکچش؛ والدهای رفرنس‌جیومتریِ دیرتر همراهش
+  می‌آیند؛ وگرنه restore ترتیب قبلی + خطا با نام والدها.
+
+تست‌های قبولی (همه با عدد دقیق):
+۱) ابعاد: باکس 100×80×8 ‏(64,000) → list_dimensions → set_dimension روی
+بُعدِ ۸ (ضخامت) به 12 ← **96,000**؛ مقدار منفی (−5) باید رد شود.
+۲) معادلات: set_equations با `'"L" = 50'` و
+`'"D1@<بُعد ضخامت>" = "L" * 0.2'` ← **80,000**؛ set_equation تکی
+`'"L" = 60'` ← **96,000**؛ set_dimension روی همان بُعد باید با دلیل
+«follows the equation» رد شود؛ delete_equation هر دو ← set_dimension
+به 8 ← **64,000**.
+۳) شکافت+ترکیب: باکس 100×60×20 ‏(120,000) → split_body ‏`right` ← ۲ بادی
+→ combine_bodies ‏add ← ۱ بادی، **120,000**.
+۴) ترکیب تفریقی: باکس 100×60×20 + پروفایل 40×60 با merge=false (بادی دوم
+48,000) → combine subtract ← **72,000**، ۱ بادی.
+۵) جابه‌جایی: باکس 100×80×8 → سوراخ Ø16 وسط ‏(62,391.505) → پروفایل مربع
+30×30 وسط با merge (حفره پر می‌شود ← **64,000**) → reorder فیچرِ پروفایل
+به قبل از فیچرِ برش ← **62,391.505**.
 
 ### بچ ۳ — اسمبلی، دراوینگ و مش
 insert_component, delete_component, replace_component, set_component_transform,

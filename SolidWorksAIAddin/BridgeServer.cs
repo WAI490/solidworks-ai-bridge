@@ -138,7 +138,7 @@ namespace SolidWorksAIAddin
             if (path == "/ping")
                 return new Dictionary<string, object>
                 {
-                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.2.0" }
+                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.3.0" }
                 };
 
             if (path == "/info" && method == "GET")

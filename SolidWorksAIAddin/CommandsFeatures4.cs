@@ -28,7 +28,7 @@ namespace SolidWorksAIAddin
                 case "add_hole_wizard":  return AddHoleWizard(p);
                 case "add_thread":       return AddThread(p);
                 case "add_text_on_face": return AddTextOnFace(p);
-                default: return null;
+                default: return ExecutePorted5(action, p);
             }
         }
 

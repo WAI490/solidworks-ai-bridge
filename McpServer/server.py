@@ -41,6 +41,9 @@ WRITE_ACTIONS = {
     "loft_sketches", "add_rib", "add_full_round",
     # batch-2C ported tools (ported from hjbaard/solidworks-mcp, MIT)
     "add_hole_wizard", "add_thread", "add_text_on_face",
+    # batch-2D ported tools (ported from hjbaard/solidworks-mcp, MIT)
+    "set_dimension", "set_equation", "set_equations", "delete_equation",
+    "combine_bodies", "split_body", "reorder_feature",
 }
 PACE_SECONDS = 0.25
 
@@ -805,6 +808,94 @@ def solidworks_add_text_on_face(text: str, x_mm: float, y_mm: float,
     if name:
         params["name"] = name
     return _command("add_text_on_face", params)
+
+
+@mcp.tool()
+def solidworks_list_dimensions(contains: str | None = None) -> dict:
+    """List every dimension in the part, feature by feature, in the
+    'D1@Feature' form set_dimension takes. Values are mm (angles in
+    degrees); driving=False marks a reference (driven) dimension, which
+    cannot be set. `contains` keeps only names/features holding that text."""
+    params = {}
+    if contains:
+        params["contains"] = contains
+    return _command("list_dimensions", params)
+
+
+@mcp.tool()
+def solidworks_set_dimension(name: str, value_mm: float) -> dict:
+    """Set a named driving dimension (e.g. 'D1@Boss-Extrude1'), rebuild
+    and remeasure. value_mm is in degrees for an angle dimension. A value
+    SolidWorks refuses is rolled back and the result says why."""
+    return _command("set_dimension", {"name": name, "value_mm": value_mm})
+
+
+@mcp.tool()
+def solidworks_list_equations() -> dict:
+    """List the part's equations and global variables in order: index,
+    equation text, the name it sets, its evaluated value, whether it is a
+    global variable, and whether it is broken."""
+    return _command("list_equations", {})
+
+
+@mcp.tool()
+def solidworks_set_equation(equation: str) -> dict:
+    """Add one equation, or replace the one that sets the same name, then
+    rebuild and remeasure. A SolidWorks equation string with the set name
+    in double quotes, e.g. '"D1@Boss-Extrude1" = 25' or '"L" = 85'."""
+    return _command("set_equation", {"equation": equation})
+
+
+@mcp.tool()
+def solidworks_set_equations(equations: list) -> dict:
+    """Add or replace several equations at once, then rebuild once. Each
+    is a SolidWorks equation string ('"name" = expression'). If any one
+    is refused, the whole list is undone."""
+    return _command("set_equations", {"equations": equations})
+
+
+@mcp.tool()
+def solidworks_delete_equation(equation: str) -> dict:
+    """Delete an equation by the name it sets (e.g. 'L' or
+    'D1@Boss-Extrude1') or by its list_equations index, then rebuild
+    and remeasure."""
+    return _command("delete_equation", {"equation": equation})
+
+
+@mcp.tool()
+def solidworks_combine_bodies(operation: str, main: str,
+                              tools: list | None = None,
+                              name: str | None = None) -> dict:
+    """Combine the part's solid bodies (names from list_bodies):
+    operation 'add' joins the tool bodies into the main body, 'subtract'
+    cuts them out of it, 'common' keeps only the overlap. tools defaults
+    to every body except main."""
+    params = {"operation": operation, "main": main}
+    if tools:
+        params["tools"] = tools
+    if name:
+        params["name"] = name
+    return _command("combine_bodies", params)
+
+
+@mcp.tool()
+def solidworks_split_body(plane: str, name: str | None = None) -> dict:
+    """Split the part's body into two bodies along a plane: 'front',
+    'top', 'right', or the name of a plane made by add_plane. Both
+    pieces stay in the part; the result lists the body names."""
+    params = {"plane": plane}
+    if name:
+        params["name"] = name
+    return _command("split_body", params)
+
+
+@mcp.tool()
+def solidworks_reorder_feature(name: str, before: str) -> dict:
+    """Move a history feature (with its sketch) to just before another
+    feature in the tree, then rebuild and remeasure. Refused - with the
+    part left as it was - when the feature is built on something at or
+    after that place."""
+    return _command("reorder_feature", {"name": name, "before": before})
 
 
 if __name__ == "__main__":
