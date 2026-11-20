@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1] - 2026-11-20
+
+- Custom add-in icon (the project's eye logo, transparent background): shown in the Task Pane tab (CreateTaskpaneView3 image list, 20-128 px PNGs) and in the Tools > Add-ins dialog (16x16 PNG + registry Icon Path).
+- Installer: Setup.exe and uninstall entries carry the icon (app.ico); the icon files ship next to the DLL.
+- Fix: the chat pane no longer prints a duplicate near-invisible "SolidWorks AI Chat" title line inside the conversation on open.
+
 ## [1.4.0] - 2026-11-20
 
 ### Batch 3 - assembly, mates, drawing, printability, mesh (88 of 88 covered)

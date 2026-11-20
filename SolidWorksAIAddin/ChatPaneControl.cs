@@ -119,7 +119,6 @@ namespace SolidWorksAIAddin
             _suppressProviderEvent = false;
             ApplyProviderToBoxes();
 
-            AppendLine("SolidWorks AI Chat", TitleText, true);
             AppendLine("Type a request and press Send (Enter). Example: \"Build a plate 100x80x8 mm, then report its volume.\"",
                 MutedText, false);
             RefreshStatus();
