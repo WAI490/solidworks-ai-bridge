@@ -44,9 +44,31 @@ namespace SolidWorksAIAddin
             var list = new List<double>();
             object v;
             if (p == null || !p.TryGetValue(key, out v) || v == null) return list;
+            if (v is string)
+            {
+                // models sometimes send the array as a JSON string: "[10, 30]"
+                try { v = new JavaScriptSerializer().Deserialize<object>((string)v); }
+                catch { return list; }
+                if (v == null) return list;
+            }
+            v = UnwrapArray(v); // numeric-key dicts / ArrayList -> object[]
             var arr = v as object[];
-            if (arr == null) return list;
-            foreach (var item in arr) list.Add(Convert.ToDouble(item));
+            if (arr != null)
+            {
+                foreach (var item in arr)
+                {
+                    try { list.Add(Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture)); }
+                    catch { }
+                }
+                return list;
+            }
+            var en = v as System.Collections.IEnumerable;
+            if (en != null)
+                foreach (var item in en)
+                {
+                    try { list.Add(Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture)); }
+                    catch { }
+                }
             return list;
         }
 

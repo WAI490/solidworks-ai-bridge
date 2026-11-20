@@ -395,6 +395,53 @@ namespace SolidWorksAIAddin
                 Obj("name", Str("", "Feature to move"), "before", Str("", "Feature to land before")),
                 new[] { "name", "before" }));
 
+            // ---- batch 3: assemblies, drawings, printability, mesh ----
+            list.Add(FnFull("insert_component", "Insert a saved part (.sldprt) or sub-assembly (.sldasm) into the current assembly, with its ORIGIN at (x_mm, y_mm, z_mm). fixed pins it in place; by default only the FIRST component is fixed.",
+                Obj("path", Str("", "Full path of the .sldprt/.sldasm file"), "x_mm", Num("", "Origin X in mm"), "y_mm", Num("", "Origin Y in mm"), "z_mm", Num("", "Origin Z in mm"), "fixed", Bool("Pin the component in place")),
+                new[] { "path" }));
+            list.Add(FnFull("delete_component", "Remove a component from the current assembly, with the mates that hold it. Returns the mates that went with it and the components left.",
+                Obj("component", Str("", "Component name from list_components, e.g. 'Block-1' (or its part name 'Block')")),
+                new[] { "component" }));
+            list.Add(FnFull("replace_component", "Put the model at path in the place of the named component, keeping its position and (with reattach_mates) its mates where they still find their faces.",
+                Obj("name", Str("", "Component to replace"), "path", Str("", "Full path of the replacement .sldprt/.sldasm"), "reattach_mates", Bool("Reattach the old component's mates (default true)")),
+                new[] { "name", "path" }));
+            list.Add(FnFull("set_component_transform", "Move/rotate a component: its origin to (x_mm, y_mm, z_mm), rotated rx/ry/rz degrees (applied X, then Y, then Z about the assembly axes). Works on a fixed component too. Mates re-solve on rebuild and can override a manual move.",
+                Obj("name", Str("", "Component name"), "x_mm", Num("", "New origin X in mm"), "y_mm", Num("", "New origin Y in mm"), "z_mm", Num("", "New origin Z in mm"), "rx_deg", Num("", "Rotation about X in degrees"), "ry_deg", Num("", "Rotation about Y in degrees"), "rz_deg", Num("", "Rotation about Z in degrees")),
+                new[] { "name", "x_mm", "y_mm", "z_mm" }));
+            list.Add(FnFull("list_components", "List the current assembly's components (name, path, fixed, placement, bounding box) and its mates (name, type, dimension, error).",
+                Obj(), null));
+            list.Add(FnFull("get_assembly_bounding_box", "Bounding box of the whole current assembly (min/max/size in mm).",
+                Obj(), null));
+            list.Add(FnFull("add_mate", "Mate a face of one component to a face of another. Faces are direction selectors in each component's OWN frame ('+x', '-z', '+y:inner'), a face index '#5' in the stable face order (planar faces first, then centre, then area), or '@x,y,z' through a point in the component's coordinates. mate_type: coincident, distance (distance_mm), parallel, perpendicular, angle (angle_deg) between planar faces; concentric between two cylindrical faces. flip takes the other solution. A distance/angle mate returns its dimension name for set_dimension and check_motion.",
+                Obj("comp_a", Str("", "First component name"), "face_a", Str("", "Face selector on the first component"), "comp_b", Str("", "Second component name"), "face_b", Str("", "Face selector on the second component"), "mate_type", Str("", "coincident (default), concentric, perpendicular, parallel, distance or angle"), "distance_mm", Num("", "Distance for a distance mate"), "angle_deg", Num("", "Angle for an angle mate"), "flip", Bool("Take the other mate solution")),
+                new[] { "comp_a", "face_a", "comp_b", "face_b" }));
+            list.Add(FnFull("delete_mate", "Delete a mate of the current assembly by name (list_components shows them); its components are free to move again.",
+                Obj("name", Str("", "Mate name, e.g. 'Coincident1'")),
+                new[] { "name" }));
+            list.Add(FnFull("suppress_mate", "Suppress a mate so it stops holding its components while it stays in the tree, or bring it back with suppress=false.",
+                Obj("name", Str("", "Mate name"), "suppress", Bool("True to suppress (default), false to unsuppress")),
+                new[] { "name" }));
+            list.Add(FnFull("check_interference", "Find components of the current assembly whose solids overlap; volumes in mm^3 per component pair. Touching faces are NOT an interference.",
+                Obj(), null));
+            list.Add(FnFull("check_motion", "Step a mate dimension (dimension_name from add_mate/list_components; mm for a distance mate, degrees for an angle mate) through values and check the assembly at every step: overlapping pairs with volumes, the distance between each pair in distances ([[a, b], ...]), which components moved, and whether every step is clash-free. The dimension goes back to its value afterwards.",
+                Obj("dimension_name", Str("", "Mate dimension name, e.g. 'D1@Distance1'"), "values", ArrNum("Values to step through"), "distances", Obj("type", "ARRAY", "items", Obj("type", "ARRAY", "items", Obj("type", "STRING")), "description", "Component pairs to measure at every step, e.g. [['Rod-1', 'Block-1']]")),
+                new[] { "dimension_name", "values" }));
+            list.Add(FnFull("swept_region", "What a component covers in a plane while a joint moves: step dimension through values, cut the component at axis = each of heights_mm at every step, and return the section loops of every step (assembly coordinates). Give heights inside the material, not on its faces.",
+                Obj("component", Str("", "Component name"), "dimension", Str("", "Mate dimension name"), "values", ArrNum("Values to step through"), "heights_mm", ArrNum("Heights to cut at"), "axis", Str("", "Cut axis: 'x', 'y' or 'z' (default 'z')")),
+                new[] { "component", "dimension", "values", "heights_mm" }));
+            list.Add(FnFull("make_drawing", "Make a 2D drawing of the current part and save it as PDF or editable .slddrw: front, top and right views in first-angle projection plus an isometric view, on A4 at the scale SolidWorks picks, with the model's own dimensions each shown once. The part must have been saved first.",
+                Obj("path", Str("", "Output path ending in .pdf or .slddrw")),
+                new[] { "path" }));
+            list.Add(FnFull("check_printability", "Check the current part for 3D printing, built along 'up' (default '+z'): overhanging faces (downward faces leaning more than overhang_deg from vertical need support; faces resting on the bed do not count), islands where the print starts in the air, bed contact area and total height. Face indexes follow the body's face order.",
+                Obj("up", Str("", "Build direction, e.g. '+z' (default)"), "overhang_deg", Num("", "Overhang limit in degrees (default 45)")),
+                null));
+            list.Add(FnFull("slice_mesh", "Cross-sections of an STL mesh at the given heights along an axis. Each section lists its closed loops, largest first, as polygon points in mm: (y, z) across x, (x, z) across y, (x, y) across z. No SolidWorks document needed.",
+                Obj("path", Str("", "Path of the .stl file"), "axis", Str("", "'x', 'y' or 'z'"), "heights_mm", ArrNum("Heights to cut at")),
+                new[] { "path", "axis", "heights_mm" }));
+            list.Add(FnFull("compare_with_mesh", "Slice the current part and a reference STL at the same heights and compare: each reference loop is paired with the nearest part loop; a different area means a misread feature, equal areas with different extents a shifted frame. offset_mm moves the mesh into the part's frame first. The part is measured through an STL export, so curved walls differ by up to the tessellation's chord error.",
+                Obj("path", Str("", "Path of the reference .stl"), "axis", Str("", "'x', 'y' or 'z'"), "heights_mm", ArrNum("Heights to cut at"), "offset_mm", ArrNum("Mesh offset [dx, dy, dz] in mm")),
+                new[] { "path", "axis", "heights_mm" }));
+
             return list;
         }
 

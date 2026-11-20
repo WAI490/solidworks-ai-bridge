@@ -45,7 +45,7 @@ namespace SolidWorksAIAddin
                 case "combine_bodies":   return CombineBodies(p);
                 case "split_body":       return SplitBody(p);
                 case "reorder_feature":  return ReorderFeature(p);
-                default: return null;
+                default: return ExecutePorted6(action, p);
             }
         }
 

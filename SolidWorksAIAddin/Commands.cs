@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 
@@ -328,6 +329,18 @@ namespace SolidWorksAIAddin
             if (string.IsNullOrEmpty(path)) throw new Exception("Parameter 'path' is required.");
             var doc = (ModelDoc2)_sw.ActiveDoc;
             if (doc == null) throw new Exception("No document open.");
+            string fullPath = Path.GetFullPath(path);
+            var openDocs = (object[])_sw.GetDocuments();
+            if (openDocs != null)
+                foreach (object o in openDocs)
+                {
+                    var other = (ModelDoc2)o;
+                    if (!object.ReferenceEquals(other, doc) &&
+                        string.Equals(other.GetPathName(), fullPath, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("'" + path + "' is already open in SolidWorks as another document; close that document first, then save.");
+                }
+            string dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             int errors = 0, warnings = 0;
             bool ok = doc.Extension.SaveAs(path,
                 (int)swSaveAsVersion_e.swSaveAsCurrentVersion,

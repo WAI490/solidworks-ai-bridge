@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.4.0] - 2026-11-20
+
+### Batch 3 - assembly, mates, drawing, printability, mesh (88 of 88 covered)
+- Assembly: insert_component / delete_component / replace_component /
+  set_component_transform / list_components / get_assembly_bounding_box
+  (top-level components only).
+- Mates: add_mate (coincident / concentric / parallel / perpendicular /
+  distance / angle) with geometric verification after creation and
+  automatic revert if it does not take; suppress_mate / delete_mate.
+- check_interference, check_motion, swept_region (section loops per step,
+  no union outline).
+- make_drawing (PDF export), check_printability (overhangs + islands only),
+  slice_mesh / compare_with_mesh (STL only).
+- Verified live (all 8 acceptance test groups): parts block 64,000 mm3,
+  pin 15,707.963 mm3, plate 25,716.815 mm3; assembly bbox min (-20,-20,0),
+  max (110,20,50); interference exactly 12,566.371 mm3, then none; motion
+  steps 10 then 30, clash-free; coincident mate seats the pin at z = 40;
+  concentric axis offset 0; swept_region loop 313.062 mm2 at both steps
+  (pi*10^2 = 314.159 ideal - tessellation); drawing PDF; printability
+  overhang 0 / islands none / bed 1,600 / height 40, and a real overhang of
+  exactly 3,200 with bed 400; slice loop 1,600; mesh diffs 0.
+- Fixes found by the live tests: dimension-value lists now accept JSON
+  strings and numeric-key objects, not only plain arrays; the tessellation
+  readers convert the VARIANT arrays the .NET interop returns (a plain
+  double[] cast silently produced zero triangles); save_as creates the
+  destination folder and names the real cause when the target file is
+  already open as another document.
+
 ## [1.3.0] - 2026-11-20
 
 ### Batch 2D - dimensions, equations, combine/split, reorder (72 of 88 covered)

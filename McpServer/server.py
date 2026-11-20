@@ -44,6 +44,10 @@ WRITE_ACTIONS = {
     # batch-2D ported tools (ported from hjbaard/solidworks-mcp, MIT)
     "set_dimension", "set_equation", "set_equations", "delete_equation",
     "combine_bodies", "split_body", "reorder_feature",
+    # batch-3 ported tools (ported from hjbaard/solidworks-mcp, MIT)
+    "insert_component", "delete_component", "replace_component",
+    "set_component_transform", "add_mate", "delete_mate", "suppress_mate",
+    "check_motion", "swept_region", "make_drawing",
 }
 PACE_SECONDS = 0.25
 
@@ -897,6 +901,173 @@ def solidworks_reorder_feature(name: str, before: str) -> dict:
     after that place."""
     return _command("reorder_feature", {"name": name, "before": before})
 
+
+# ---------- batch 3: assemblies, drawings, printability, mesh ----------
+
+
+@mcp.tool()
+def solidworks_insert_component(path: str, x_mm: float = 0.0, y_mm: float = 0.0,
+                                z_mm: float = 0.0, fixed: bool | None = None) -> dict:
+    """Insert a saved part (.sldprt) or sub-assembly (.sldasm) into the
+    current assembly, with its ORIGIN at (x_mm, y_mm, z_mm). fixed pins it
+    in place; the default fixes only the FIRST component."""
+    params = {"path": path, "x_mm": x_mm, "y_mm": y_mm, "z_mm": z_mm}
+    if fixed is not None:
+        params["fixed"] = fixed
+    return _command("insert_component", params)
+
+
+@mcp.tool()
+def solidworks_delete_component(component: str) -> dict:
+    """Remove a component from the current assembly, with the mates that
+    hold it. Returns the mates that went with it and the components left."""
+    return _command("delete_component", {"component": component})
+
+
+@mcp.tool()
+def solidworks_replace_component(name: str, path: str,
+                                 reattach_mates: bool = True) -> dict:
+    """Put the model at path in the place of component name, keeping its
+    position and, with reattach_mates, its mates where they still find
+    their faces. Returns the new component's entry."""
+    return _command("replace_component",
+                    {"name": name, "path": path, "reattach_mates": reattach_mates})
+
+
+@mcp.tool()
+def solidworks_set_component_transform(name: str, x_mm: float, y_mm: float,
+                                       z_mm: float, rx_deg: float = 0.0,
+                                       ry_deg: float = 0.0,
+                                       rz_deg: float = 0.0) -> dict:
+    """Move/rotate a component: origin to (x, y, z) mm, rotated rx/ry/rz
+    degrees (applied X, then Y, then Z about the assembly axes). Works on
+    a fixed component too. Mates re-solve on rebuild and can override it."""
+    return _command("set_component_transform",
+                    {"name": name, "x_mm": x_mm, "y_mm": y_mm, "z_mm": z_mm,
+                     "rx_deg": rx_deg, "ry_deg": ry_deg, "rz_deg": rz_deg})
+
+
+@mcp.tool()
+def solidworks_list_components() -> dict:
+    """List the current assembly's components (name, path, fixed,
+    placement, bounding box) and its mates: name, type, the dimension of
+    a distance or angle mate, and any error SolidWorks flags."""
+    return _command("list_components", {})
+
+
+@mcp.tool()
+def solidworks_get_assembly_bounding_box() -> dict:
+    """Bounding box of the whole current assembly (min/max/size in mm)."""
+    return _command("get_assembly_bounding_box", {})
+
+
+@mcp.tool()
+def solidworks_add_mate(comp_a: str, face_a: str, comp_b: str, face_b: str,
+                        mate_type: str = "coincident", distance_mm: float = 0.0,
+                        angle_deg: float = 0.0, flip: bool = False) -> dict:
+    """Mate a face of one component to a face of another. Faces are
+    direction selectors in each component's OWN frame ('+x', '-z',
+    '+y:inner'), a face index '#5' in the stable face order, or '@x,y,z'
+    through a point. mate_type: coincident, distance (distance_mm),
+    parallel, perpendicular, angle (angle_deg) between planar faces;
+    concentric between two cylindrical faces. flip takes the other
+    solution. A distance/angle mate returns its dimension name."""
+    return _command("add_mate",
+                    {"comp_a": comp_a, "face_a": face_a, "comp_b": comp_b,
+                     "face_b": face_b, "mate_type": mate_type,
+                     "distance_mm": distance_mm, "angle_deg": angle_deg,
+                     "flip": flip})
+
+
+@mcp.tool()
+def solidworks_delete_mate(name: str) -> dict:
+    """Delete a mate of the current assembly by name (list_components
+    shows them); its components are free to move again."""
+    return _command("delete_mate", {"name": name})
+
+
+@mcp.tool()
+def solidworks_suppress_mate(name: str, suppress: bool = True) -> dict:
+    """Suppress a mate, so it stops holding its components while it stays
+    in the tree, or bring it back with suppress=False."""
+    return _command("suppress_mate", {"name": name, "suppress": suppress})
+
+
+@mcp.tool()
+def solidworks_check_interference() -> dict:
+    """Find components of the current assembly whose solids overlap;
+    volumes in mm^3, per pair. Touching faces are NOT an interference."""
+    return _command("check_interference", {})
+
+
+@mcp.tool()
+def solidworks_check_motion(dimension_name: str, values: list,
+                            distances: list | None = None) -> dict:
+    """Step a mate dimension through values (mm for a distance mate,
+    degrees for an angle mate) and check the assembly at every step:
+    overlapping pairs, the distance between each pair in distances
+    ([["Rod", "Bolt"], ...]), which components moved, and whether every
+    step is clash-free. The dimension goes back to its value afterwards."""
+    params = {"dimension_name": dimension_name, "values": values}
+    if distances:
+        params["distances"] = distances
+    return _command("check_motion", params)
+
+
+@mcp.tool()
+def solidworks_swept_region(component: str, dimension: str, values: list,
+                            heights_mm: list, axis: str = "z") -> dict:
+    """What a component covers in a plane while a joint moves: step
+    dimension through values, cut the component at axis = each of
+    heights_mm at every step, and return the section loops of every step
+    in assembly coordinates (simplified port: per-step loops, not one
+    unioned outline, no margin)."""
+    return _command("swept_region",
+                    {"component": component, "dimension": dimension,
+                     "values": values, "heights_mm": heights_mm, "axis": axis})
+
+
+@mcp.tool()
+def solidworks_make_drawing(path: str) -> dict:
+    """Make a 2D drawing of the current part, saved as PDF or editable
+    .slddrw: front, top and right views (first angle) plus an isometric
+    view on A4, with the model's own dimensions each shown once. The part
+    must have been saved first."""
+    return _command("make_drawing", {"path": path})
+
+
+@mcp.tool()
+def solidworks_check_printability(up: str = "+z",
+                                  overhang_deg: float = 45.0) -> dict:
+    """Check the current part for 3D printing, built along up: overhanging
+    faces (downward faces leaning more than overhang_deg from vertical
+    need support; faces resting on the bed do not count), islands where
+    the print starts in the air, bed contact area and total height."""
+    return _command("check_printability",
+                    {"up": up, "overhang_deg": overhang_deg})
+
+
+@mcp.tool()
+def solidworks_slice_mesh(path: str, axis: str, heights_mm: list) -> dict:
+    """Cross-sections of an STL mesh at the given heights along axis.
+    Each section lists its closed loops, largest first, as polygon points
+    (mm): (y, z) across x, (x, z) across y, (x, y) across z."""
+    return _command("slice_mesh",
+                    {"path": path, "axis": axis, "heights_mm": heights_mm})
+
+
+@mcp.tool()
+def solidworks_compare_with_mesh(path: str, axis: str, heights_mm: list,
+                                 offset_mm: list | None = None) -> dict:
+    """Slice the current part and a reference STL at the same heights and
+    compare: each reference loop is paired with the nearest part loop; a
+    different area means a misread feature, equal areas with different
+    extents a shifted frame. The part is measured through an STL export,
+    so curved walls differ by up to the tessellation's chord error."""
+    params = {"path": path, "axis": axis, "heights_mm": heights_mm}
+    if offset_mm:
+        params["offset_mm"] = offset_mm
+    return _command("compare_with_mesh", params)
 
 if __name__ == "__main__":
     import sys
