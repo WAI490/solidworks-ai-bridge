@@ -61,6 +61,47 @@ namespace SolidWorksAIAddin
 
         public void ClearHistory() => _contents.Clear();
 
+        /// <summary>One stateless text completion: NO tools, NO shared
+        /// history - the pane's planner uses it to draft an execution plan
+        /// that the user reviews before the normal tool loop runs it.</summary>
+        public async Task<string> CompleteTextAsync(string systemInstruction, string userText)
+        {
+            var body = Obj(
+                "systemInstruction", Obj("parts", new List<object> { Obj("text", systemInstruction) }),
+                "contents", new List<object>
+                {
+                    Obj("role", "user", "parts", new List<object> { Obj("text", userText) })
+                });
+            string url = "https://generativelanguage.googleapis.com/v1beta/models/"
+                         + _model + ":generateContent";
+            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(120) })
+            using (var req = new HttpRequestMessage(HttpMethod.Post, url))
+            {
+                req.Headers.Add("x-goog-api-key", _apiKey);
+                req.Content = new StringContent(_json.Serialize(body), Encoding.UTF8, "application/json");
+                using (var resp = await http.SendAsync(req).ConfigureAwait(true))
+                {
+                    string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+                    var parsed = _json.Deserialize<Dictionary<string, object>>(text);
+                    if (!resp.IsSuccessStatusCode)
+                        throw new InvalidOperationException(
+                            ExtractErrorMessage(parsed) ?? ("HTTP " + (int)resp.StatusCode));
+                    var content = ExtractModelContent(parsed);
+                    var parts = content != null && content.ContainsKey("parts")
+                        ? content["parts"] as ArrayList : null;
+                    if (parts == null) return "";
+                    var sb = new StringBuilder();
+                    foreach (var partObj in parts)
+                    {
+                        var part = partObj as Dictionary<string, object>;
+                        if (part != null && part.ContainsKey("text") && part["text"] is string)
+                            sb.Append((string)part["text"]);
+                    }
+                    return sb.ToString();
+                }
+            }
+        }
+
         /// <summary>Send one user message; run tool calls until the model answers in text.</summary>
         public async Task<string> SendAsync(string userText)
         {

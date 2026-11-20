@@ -25,6 +25,9 @@ namespace SolidWorksAIAddin
         private TcpListener _listener;
         private Thread _thread;
         private volatile bool _running;
+        private int _inFlight;
+        private const int MaxHeaderBytes = 16 * 1024;
+        private const int MaxBodyBytes = 1024 * 1024;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly Commands _commands;
         private readonly MainThreadDispatcher _dispatcher;
@@ -54,6 +57,16 @@ namespace SolidWorksAIAddin
         {
             _running = false;
             try { _listener?.Stop(); } catch { }
+            // Wait (bounded) for in-flight requests to finish: SwAddin
+            // disposes the main-thread dispatcher right after Stop returns,
+            // and a handler still marshalling COM work through it would
+            // race the teardown.
+            int waited = 0;
+            while (Volatile.Read(ref _inFlight) > 0 && waited < 5000)
+            {
+                Thread.Sleep(50);
+                waited += 50;
+            }
         }
 
         private void ListenLoop()
@@ -69,35 +82,59 @@ namespace SolidWorksAIAddin
 
         private void Handle(TcpClient client)
         {
+            Interlocked.Increment(ref _inFlight);
             try
             {
                 using (client)
-                using (var stream = client.GetStream())
                 {
-                    var reader = new StreamReader(stream, Encoding.UTF8);
-                    string requestLine = reader.ReadLine();
-                    if (string.IsNullOrEmpty(requestLine)) return;
+                    client.ReceiveTimeout = 30000;
+                    client.SendTimeout = 30000;
+                    var stream = client.GetStream();
+
+                    // The whole request is read at the BYTE level and the
+                    // body decoded only at the end: Content-Length counts
+                    // bytes, and the old code read that many CHARS through
+                    // a UTF-8 StreamReader - any multibyte text (Persian
+                    // included) made it wait for bytes that would never
+                    // come, hanging the request. Header and body are also
+                    // size-capped and the socket has timeouts, so a stalled
+                    // or oversized request cannot pin a worker forever.
+                    byte[] headerBlock = ReadHeaderBlock(stream);
+                    if (headerBlock == null) return;
+                    string[] lines = Encoding.ASCII.GetString(headerBlock)
+                        .Split(new[] { "\r\n" }, StringSplitOptions.None);
+                    string requestLine = lines.Length > 0 ? lines[0] : "";
+                    if (requestLine.Length == 0) return;
 
                     int contentLength = 0;
-                    string line;
-                    while (!string.IsNullOrEmpty(line = reader.ReadLine()))
+                    for (int i = 1; i < lines.Length; i++)
                     {
-                        if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
-                            int.TryParse(line.Substring(15).Trim(), out contentLength);
+                        if (lines[i].StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                            int.TryParse(lines[i].Substring(15).Trim(), out contentLength);
+                    }
+                    if (contentLength < 0) contentLength = 0;
+                    if (contentLength > MaxBodyBytes)
+                    {
+                        WriteJson(stream, new Dictionary<string, object>
+                        {
+                            { "ok", false },
+                            { "error", "Request body too large (max " + MaxBodyBytes + " bytes)." }
+                        });
+                        return;
                     }
 
                     string body = "";
                     if (contentLength > 0)
                     {
-                        var buf = new char[contentLength];
+                        var buf = new byte[contentLength];
                         int read = 0;
                         while (read < contentLength)
                         {
-                            int n = reader.Read(buf, read, contentLength - read);
+                            int n = stream.Read(buf, read, contentLength - read);
                             if (n <= 0) break;
                             read += n;
                         }
-                        body = new string(buf, 0, read);
+                        body = Encoding.UTF8.GetString(buf, 0, read);
                     }
 
                     string[] parts = requestLine.Split(' ');
@@ -116,21 +153,48 @@ namespace SolidWorksAIAddin
                             { "ok", false }, { "error", ex.Message }
                         };
                     }
-
-                    string json = _json.Serialize(result);
-                    byte[] payload = Encoding.UTF8.GetBytes(json);
-                    string header =
-                        "HTTP/1.1 200 OK\r\n" +
-                        "Content-Type: application/json; charset=utf-8\r\n" +
-                        "Content-Length: " + payload.Length + "\r\n" +
-                        "Connection: close\r\n\r\n";
-                    byte[] head = Encoding.ASCII.GetBytes(header);
-                    stream.Write(head, 0, head.Length);
-                    stream.Write(payload, 0, payload.Length);
-                    stream.Flush();
+                    WriteJson(stream, result);
                 }
             }
             catch { /* client went away - ignore */ }
+            finally { Interlocked.Decrement(ref _inFlight); }
+        }
+
+        /// <summary>Read the header block byte by byte up to the blank line
+        /// (CRLF CRLF), capped at MaxHeaderBytes. Null when the client sent
+        /// nothing at all.</summary>
+        private static byte[] ReadHeaderBlock(NetworkStream stream)
+        {
+            var ms = new MemoryStream();
+            int matched = 0; // progress through the "\r\n\r\n" terminator
+            while (ms.Length <= MaxHeaderBytes)
+            {
+                int b = stream.ReadByte();
+                if (b < 0) break;
+                ms.WriteByte((byte)b);
+                if (b == "\r\n\r\n"[matched])
+                {
+                    matched++;
+                    if (matched == 4) return ms.ToArray();
+                }
+                else matched = b == '\r' ? 1 : 0;
+            }
+            return ms.Length == 0 ? null : ms.ToArray();
+        }
+
+        private void WriteJson(NetworkStream stream, object result)
+        {
+            string json = _json.Serialize(result);
+            byte[] payload = Encoding.UTF8.GetBytes(json);
+            string header =
+                "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/json; charset=utf-8\r\n" +
+                "Content-Length: " + payload.Length + "\r\n" +
+                "Connection: close\r\n\r\n";
+            byte[] head = Encoding.ASCII.GetBytes(header);
+            stream.Write(head, 0, head.Length);
+            stream.Write(payload, 0, payload.Length);
+            stream.Flush();
         }
 
         private object Route(string method, string path, string body)
@@ -138,7 +202,7 @@ namespace SolidWorksAIAddin
             if (path == "/ping")
                 return new Dictionary<string, object>
                 {
-                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.4.3" }
+                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.5.0" }
                 };
 
             if (path == "/info" && method == "GET")

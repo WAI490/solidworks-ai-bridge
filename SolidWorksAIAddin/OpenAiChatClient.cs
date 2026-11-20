@@ -71,6 +71,50 @@ namespace SolidWorksAIAddin
             _items.Clear();
         }
 
+        /// <summary>One stateless text completion: NO tools, NO shared
+        /// history - the pane's planner uses it to draft an execution plan
+        /// that the user reviews before the normal tool loop runs it.</summary>
+        public async Task<string> CompleteTextAsync(string systemInstruction, string userText)
+        {
+            if (string.IsNullOrWhiteSpace(_model))
+                throw new InvalidOperationException(
+                    "Model name is empty. Type the model exactly as the server knows it.");
+            if (_responses)
+            {
+                var body = Obj("model", _model,
+                    "instructions", systemInstruction,
+                    "input", new List<object> { Obj("role", "user", "content", userText) });
+                var response = await PostJsonAsync(_baseUrl + "/responses", body).ConfigureAwait(true);
+                var output = ExtractOutput(response);
+                if (output == null) return "";
+                var texts = new List<string>();
+                foreach (var itemObj in output)
+                {
+                    var item = itemObj as Dictionary<string, object>;
+                    if (item == null) continue;
+                    if (!item.ContainsKey("type") || (item["type"] as string) != "message") continue;
+                    var content = item.ContainsKey("content") ? item["content"] as ArrayList : null;
+                    if (content == null) continue;
+                    foreach (var cObj in content)
+                    {
+                        var c = cObj as Dictionary<string, object>;
+                        if (c != null && c.ContainsKey("text") && c["text"] is string)
+                            texts.Add((string)c["text"]);
+                    }
+                }
+                return string.Join("\n", texts.ToArray());
+            }
+            var chatBody = Obj("model", _model, "messages", new List<object>
+            {
+                Obj("role", "system", "content", systemInstruction),
+                Obj("role", "user", "content", userText),
+            });
+            var chatResponse = await PostJsonAsync(_baseUrl + "/chat/completions", chatBody).ConfigureAwait(true);
+            var message = ExtractMessage(chatResponse);
+            if (message == null || !message.ContainsKey("content")) return "";
+            return (message["content"] as string) ?? "";
+        }
+
         /// <summary>Send one user message; run tool calls until the model answers in text.</summary>
         public async Task<string> SendAsync(string userText)
         {
@@ -261,6 +305,21 @@ namespace SolidWorksAIAddin
 
         private async Task<Dictionary<string, object>> PostJsonAsync(string url, Dictionary<string, object> body)
         {
+            // Never send the API key unencrypted to a remote host: plain
+            // HTTP is fine for a local server (Ollama / LM Studio on
+            // loopback) but would expose the key for any remote base URL.
+            if (_apiKey.Length > 0 && url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            {
+                string host = "";
+                try { host = new Uri(url).Host; } catch { }
+                bool loopback = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                                || host == "127.0.0.1" || host == "::1";
+                if (!loopback)
+                    throw new InvalidOperationException(
+                        "Refusing to send the API key over plain HTTP to " + host +
+                        " - use an https:// Base URL for remote providers " +
+                        "(http:// is only allowed for localhost).");
+            }
             try
             {
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(180) })

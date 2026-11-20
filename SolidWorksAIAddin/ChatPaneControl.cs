@@ -91,6 +91,7 @@ namespace SolidWorksAIAddin
         private RichTextBox _history;
         private TextBox _input;
         private Button _sendBtn;
+        private Button _planBtn;
         private Button _saveBtn;
         private Button _clearBtn;
 
@@ -393,13 +394,14 @@ namespace SolidWorksAIAddin
             {
                 Dock = DockStyle.Top,
                 Height = 46,
-                ColumnCount = 2,
+                ColumnCount = 3,
                 RowCount = 1,
                 Margin = new Padding(0),
                 Padding = new Padding(4, 4, 4, 0),
                 BackColor = PaneBack,
             };
             inputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            inputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
             inputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
             _input = new TextBox
             {
@@ -409,16 +411,21 @@ namespace SolidWorksAIAddin
                 BorderStyle = BorderStyle.FixedSingle,
             };
             _input.KeyDown += OnInputKeyDown;
+            _planBtn = FlatButton("Plan", false);
+            _planBtn.Dock = DockStyle.Fill;
+            _planBtn.Margin = new Padding(4, 0, 0, 0);
+            _planBtn.Click += async (s, e) => await PlanCurrentAsync();
             _sendBtn = FlatButton("Send", true);
             _sendBtn.Dock = DockStyle.Fill;
             _sendBtn.Margin = new Padding(4, 0, 0, 0);
             _sendBtn.Click += async (s, e) => await SendCurrentAsync();
             inputRow.Controls.Add(_input, 0, 0);
-            inputRow.Controls.Add(_sendBtn, 1, 0);
+            inputRow.Controls.Add(_planBtn, 1, 0);
+            inputRow.Controls.Add(_sendBtn, 2, 0);
             panel.Controls.Add(inputRow);
             var hint = new Label
             {
-                Text = "Enter to send  ·  Shift+Enter for a new line",
+                Text = "Enter to send  ·  Shift+Enter for a new line  ·  Plan = draft steps first",
                 Location = new Point(6, 50),
                 Size = new Size(280, 14),
                 ForeColor = MutedText,
@@ -570,6 +577,71 @@ namespace SolidWorksAIAddin
             }
         }
 
+        /// <summary>Planner (mode "plan with approval"): turn the casual
+        /// text in the input box into a precise step-by-step plan via a
+        /// stateless no-tools completion, show it in the conversation AND
+        /// load it back into the input box - the user reviews/edits it
+        /// there and presses Send to execute it through the normal loop.</summary>
+        private async System.Threading.Tasks.Task PlanCurrentAsync()
+        {
+            if (_busy) return;
+            string text = _input.Text.Trim();
+            if (text.Length == 0) return;
+
+            CaptureBoxes();
+            bool openAi = _shownProvider == "openai";
+            if (!openAi && _geminiKey.Length == 0)
+            {
+                AppendLine("Set your Gemini API key first (top of this pane), then press Save.", Destructive, false);
+                return;
+            }
+            if (openAi && _openAiModel.Length == 0)
+            {
+                AppendLine("Type the model name first (OpenAI-compatible mode).", Destructive, false);
+                return;
+            }
+            if (_commands == null)
+            {
+                AppendLine("Pane is not connected to SolidWorks yet.", Destructive, false);
+                return;
+            }
+
+            EnsureActiveClient();
+            AppendLine("You (plan): " + text, UserBlue, false);
+            _busy = true;
+            _sendBtn.Enabled = false;
+            _planBtn.Enabled = false;
+            SetStatus("Planning...");
+            try
+            {
+                string context = Planner.BuildContext(ExecuteTool);
+                string userMsg = Planner.BuildUserMessage(text, context);
+                string plan = openAi
+                    ? await _openAiClient.CompleteTextAsync(Planner.Instruction, userMsg)
+                    : await _geminiClient.CompleteTextAsync(Planner.Instruction, userMsg);
+                if (string.IsNullOrWhiteSpace(plan))
+                {
+                    AppendLine("The planner returned an empty plan. Wait a few seconds and try again.", Destructive, false);
+                    SetStatus("Error - see above.");
+                    return;
+                }
+                AppendLine("Plan: " + plan, Color.Black, false);
+                _input.Text = StripMarkdown(plan);
+                SetStatus("Plan ready - review or edit it in the box, then press Send to execute.");
+            }
+            catch (Exception ex)
+            {
+                AppendLine("Error: " + ex.Message, Destructive, false);
+                SetStatus("Error - see above.");
+            }
+            finally
+            {
+                _busy = false;
+                _sendBtn.Enabled = true;
+                _planBtn.Enabled = true;
+            }
+        }
+
         private void EnsureActiveClient()
         {
             if (_shownProvider == "openai")
@@ -703,7 +775,7 @@ namespace SolidWorksAIAddin
             if (_statusDot != null)
             {
                 if (text.StartsWith("Ready")) _statusDot.ForeColor = DotReady;
-                else if (text.StartsWith("Thinking")) _statusDot.ForeColor = DotBusy;
+                else if (text.StartsWith("Thinking") || text.StartsWith("Planning")) _statusDot.ForeColor = DotBusy;
                 else if (text.StartsWith("Error")) _statusDot.ForeColor = Destructive;
                 else _statusDot.ForeColor = DotIdle;
             }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0] - 2026-11-21
+
+- New: **Planner** - a Plan button next to Send in the chat pane. A casual request ("build a three-step shaft for a 20 mm diameter") is first turned into a precise step-by-step plan by a stateless, tool-free model call that also reads the live document state: numbered steps with exact tools and coordinates, an explicit assumptions list for anything unspecified, the expected volume after each major step, and the stop-on-error rule. The plan is shown in the conversation and loaded into the input box - review it, edit any number, then press Send to execute. Verified live end to end: the stepped shaft was built with zero errors at 22,751.989 mm3 against a 22,776.547 mm3 analytic expectation (the delta is exactly the planned 2 mm fillet).
+- Bridge hardening (from a static review): request bodies are now read as BYTES, not chars - a body with multibyte text (e.g. Persian) previously hung the request, because Content-Length counts bytes. Header (16 KB) and body (1 MB) caps and 30 s socket timeouts were added, and Stop now waits (up to 5 s) for in-flight requests to finish before the add-in tears down.
+- OpenAI-compatible client: refuses to send the API key over plain HTTP to a non-loopback host (local Ollama/LM Studio over http://localhost still work).
+- SelectEdges: "top"/"bottom" now fall back to the axial ends when a part's rims are not Z-axis circles - e.g. a revolved shaft lying along X, where the Z-only selector matched nothing. Verified live: a radius-5 fillet on the shaft's tip rim (17,083.41 -> 16,951.51 mm3).
+
 ## [1.4.3] - 2026-11-20
 
 - Fix: on-face cuts (add_hole_on_face, cut_profile_on_face and family) could consume the wrong profile — FeatureCut4 was called without selecting the just-closed sketch, so with several sketches in the document it sometimes cut an older profile instead (in a watch-strap test it removed a whole strap rectangle instead of the drawn 2x2 square). The cut now selects its own sketch explicitly before cutting.

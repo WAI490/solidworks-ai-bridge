@@ -546,6 +546,32 @@ namespace SolidWorksAIAddin
                             chosen.Add(edge);
                     }
                 }
+                if (chosen.Count == 0)
+                {
+                    // Fallback for parts whose rims are not Z-axis circles -
+                    // e.g. a revolved shaft lying along X: "top" then means
+                    // the rim at the far end along the rim's own axis (the
+                    // end the part grows towards), "bottom" the near end.
+                    double tTarget = rule == "top" ? double.MinValue : double.MaxValue;
+                    var rimData = new List<object[]>();
+                    foreach (object eo in edges)
+                    {
+                        var ec = (Curve)((Edge)eo).GetCurve();
+                        if (!ec.IsCircle()) continue;
+                        var cp = (double[])ec.CircleParams;
+                        double ax = cp[3], ay = cp[4], az = cp[5];
+                        double dom = Math.Max(Math.Abs(ax), Math.Max(Math.Abs(ay), Math.Abs(az)));
+                        double domSigned = Math.Abs(ax) == dom ? ax : (Math.Abs(ay) == dom ? ay : az);
+                        if (domSigned < 0) { ax = -ax; ay = -ay; az = -az; }
+                        double t = cp[0] * ax + cp[1] * ay + cp[2] * az;
+                        rimData.Add(new object[] { eo, t });
+                        tTarget = rule == "top" ? Math.Max(tTarget, t) : Math.Min(tTarget, t);
+                    }
+                    if (rimData.Count > 0 && tTarget > double.MinValue && tTarget < double.MaxValue)
+                        foreach (var rd in rimData)
+                            if (Math.Abs((double)rd[1] - tTarget) < 1e-6)
+                                chosen.Add((Edge)rd[0]);
+                }
             }
             else
             {

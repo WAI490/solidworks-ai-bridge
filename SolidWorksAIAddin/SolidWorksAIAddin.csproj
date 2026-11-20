@@ -79,6 +79,7 @@
     <Compile Include="ChatPaneControl.cs" />
     <Compile Include="GeminiChatClient.cs" />
     <Compile Include="OpenAiChatClient.cs" />
+    <Compile Include="Planner.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <None Include="SolidWorksAIAddin.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
