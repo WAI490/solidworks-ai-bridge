@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.3] - 2026-11-20
+
+- Fix: on-face cuts (add_hole_on_face, cut_profile_on_face and family) could consume the wrong profile — FeatureCut4 was called without selecting the just-closed sketch, so with several sketches in the document it sometimes cut an older profile instead (in a watch-strap test it removed a whole strap rectangle instead of the drawn 2x2 square). The cut now selects its own sketch explicitly before cutting.
+- The hole circle is drawn with AddToDB and its creation is checked, instead of failing silently into a misleading "profile does not overlap" error.
+- Cut failures now append diagnostics to the error message: the sketch name and the model-space bounding box of its geometry, so a misplaced or wrong profile is visible at a glance.
+- Verified live on a flat plate 132x12x3: a through Ø2 hole measured 4,742.575 mm3 and a 2x2 through square 4,730.575 mm3, both exact.
+
 ## [1.4.2] - 2026-11-20
 
 - Fix: fillet/chamfer edge selectors "top"/"bottom" now work on round parts — circular rims lying in the top/bottom plane are matched too, and the target height is derived from the edges themselves instead of the part box (which silently mismatched and matched nothing). Verified live: chamfer with edges=top on a cylinder, first try.

@@ -154,10 +154,25 @@ namespace SolidWorksAIAddin
         private Feature CutJustClosed(ModelDoc2 doc, int endCond, double depthMm, bool cleanupOrphan)
         {
             var sketchFeat = LastFeatureAny(doc);
+            // Select OUR sketch explicitly before cutting: with several
+            // sketches in the document, FeatureCut4 otherwise sometimes
+            // consumes a different, older profile - observed live cutting
+            // a whole strap rectangle instead of the just-drawn square.
+            if (sketchFeat != null && sketchFeat.GetTypeName2() == "ProfileFeature")
+            {
+                try
+                {
+                    doc.ClearSelection2(true);
+                    sketchFeat.Select2(false, 0);
+                }
+                catch { }
+            }
             var feat = TryCutOpenSketch(doc, endCond, depthMm, false)
                        ?? TryCutOpenSketch(doc, endCond, depthMm, true);
             if (feat == null)
             {
+                string diag = "";
+                try { diag = SketchDiagnostics(sketchFeat); } catch { }
                 if (cleanupOrphan && sketchFeat != null
                     && sketchFeat.GetTypeName2() == "ProfileFeature")
                 {
@@ -169,9 +184,48 @@ namespace SolidWorksAIAddin
                     }
                     catch { }
                 }
-                throw new Exception("Cut failed in both directions - does the profile overlap the solid?");
+                throw new Exception("Cut failed in both directions - does the profile overlap the solid?" + diag);
             }
             return feat;
+        }
+
+        /// <summary>Where the just-drawn profile actually sits in model
+        /// space (mm), appended to cut-failure reports: the sketch name,
+        /// its segment count and the model-space bounding box of its
+        /// geometry - so a wrong-profile cut is visible at a glance.</summary>
+        private string SketchDiagnostics(Feature sketchFeat)
+        {
+            if (sketchFeat == null) return "";
+            var sketch = sketchFeat.GetSpecificFeature2() as Sketch;
+            if (sketch == null) return "";
+            var segs = (object[])sketch.GetSketchSegments();
+            if (segs == null) segs = new object[0];
+            var mu = (MathUtility)_sw.GetMathUtility();
+            var inv = (MathTransform)((MathTransform)sketch.ModelToSketchTransform).Inverse();
+            double mnx = 1e18, mny = 1e18, mnz = 1e18, mxx = -1e18, mxy = -1e18, mxz = -1e18;
+            int pts = 0;
+            foreach (object so in segs)
+            {
+                var line = so as SketchLine;
+                var arc = so as SketchArc;
+                SketchPoint[] cand = line != null
+                    ? new[] { (SketchPoint)line.GetStartPoint2(), (SketchPoint)line.GetEndPoint2() }
+                    : arc != null ? new[] { (SketchPoint)arc.GetCenterPoint2() } : new SketchPoint[0];
+                foreach (var sp in cand)
+                {
+                    var m = TransformPoint(inv, mu, sp.X, sp.Y, 0);
+                    mnx = Math.Min(mnx, m[0] * 1000); mxx = Math.Max(mxx, m[0] * 1000);
+                    mny = Math.Min(mny, m[1] * 1000); mxy = Math.Max(mxy, m[1] * 1000);
+                    mnz = Math.Min(mnz, m[2] * 1000); mxz = Math.Max(mxz, m[2] * 1000);
+                    pts++;
+                }
+            }
+            if (pts == 0)
+                return string.Format(" [sketch '{0}': {1} segment(s), no measurable points]",
+                    sketchFeat.Name, segs.Length);
+            return string.Format(
+                " [sketch '{0}': {1} segment(s); geometry bbox in model mm: x {2:0.#}..{3:0.#}, y {4:0.#}..{5:0.#}, z {6:0.#}..{7:0.#}]",
+                sketchFeat.Name, segs.Length, mnx, mxx, mny, mxy, mnz, mxz);
         }
 
         // ---------- profile drawing in the OPEN sketch ----------
@@ -1006,7 +1060,12 @@ namespace SolidWorksAIAddin
                 var sketch = OpenSketchOnFace(doc, face);
                 var uv = SketchUV(sketch, x, y, z);
                 var sk = doc.SketchManager;
-                sk.CreateCircleByRadius(uv[0], uv[1], 0, Mm(d) / 2);
+                sk.AddToDB = true;
+                object circleSeg;
+                try { circleSeg = sk.CreateCircleByRadius(uv[0], uv[1], 0, Mm(d) / 2); }
+                finally { sk.AddToDB = false; }
+                if (circleSeg == null)
+                    throw new Exception("SolidWorks could not draw the hole circle in the face sketch.");
                 doc.ClearSelection2(true);
                 sk.InsertSketch(true);
                 int cond = hasDepth ? (int)swEndConditions_e.swEndCondBlind
