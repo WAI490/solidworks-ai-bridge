@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.2] - 2026-11-21
+
+Third static-review round (all findings verified against the source before fixing):
+
+- The three auxiliary bridge clients now send the `X-SWAI-Bridge: 1` header (probe.py, the terminal Gemini client, examples/test_client.py) - they had been left behind when the bridge gained its header gate in 1.5.1 and were refused with 403; the terminal client also no longer misreports a refusal as "bridge unreachable" (HTTPError is handled separately from connection failures).
+- Stop-on-error is now enforced by the execution loops, not just requested in the instructions: when a tool call fails, the remaining calls in the same model batch are answered as "not executed" and the turn ends with the exact error. Applies to the Gemini client and to both OpenAI-compatible modes (Chat Completions and Responses). The shared system instruction no longer permits a corrective retry - it says stop and report, matching the project rule.
+- Malformed tool-argument JSON can no longer degrade into an empty-arguments execution (which could build with default dimensions, e.g. a 50x30x20 box the user never asked for): the OpenAI argument parsers return null on invalid JSON / array / scalar, and the executor refuses the call with an error. The Gemini path treats non-object args the same way.
+- Shutdown no longer deadlocks against itself: BridgeServer.Stop runs on the main thread that in-flight handlers marshal back to via Control.Invoke, so the bounded wait now pumps messages (DoEvents) instead of sleeping; and MainThreadDispatcher refuses worker-thread work after disposal instead of silently running COM calls on the wrong thread (calls from the main thread itself still run directly).
+- Closing/disabling the add-in mid-request is now safe: the pane marks itself gone on Dispose, stops appending to its controls, refuses further tool execution (which, with stop-on-error, ends the turn), and no longer touches disposed buttons on the way out.
+- Overwrite protection reached parity: the C# SaveAs (also behind export_file) refuses to replace an existing file unless `overwrite=true` is passed - previously only the MCP Python wrappers checked. The pane tool declarations document the new parameter.
+- Pane Provider box is now a preset list: Gemini (native) plus OpenAI, Anthropic (Claude), NVIDIA, OpenRouter, DeepSeek, Groq, Together, Mistral, xAI (Grok), Ollama (local) and a free-form Custom slot. Picking a preset fills its base URL and a suggested model; each preset remembers its own API key, model, base URL and API flavour (per-preset user env vars; legacy single-slot settings migrate automatically).
+- Overwrite discipline for the pane model: the `save_as`/`export_file` declarations and the shared system instruction now state that `overwrite=true` is only for when the user explicitly asked to replace the file; a refused save must be reported, never silently retried with the flag.
+- Docs: README status lines and this changelog now tell the same story as PROJECT_STATE (see its Current status).
+
 ## [1.5.1] - 2026-11-21
 
 - Supersedes the v1.5.0 installer: that Setup was built ~40 seconds BEFORE the final 1.5.0 DLL rebuild, so its payload carried the previous (1.4.3-stamped) DLL. Rebuild order matters - DLL first, installer second. (Found by a timestamp audit in a second static review.)

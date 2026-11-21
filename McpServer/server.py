@@ -185,7 +185,7 @@ def solidworks_save_as(path: str, overwrite: bool = False) -> dict:
     blocked = _check_overwrite(path, overwrite)
     if blocked:
         return blocked
-    return _command("save_as", {"path": path})
+    return _command("save_as", {"path": path, "overwrite": overwrite})
 
 
 @mcp.tool()
@@ -196,7 +196,7 @@ def solidworks_export_file(path: str, overwrite: bool = False) -> dict:
     blocked = _check_overwrite(path, overwrite)
     if blocked:
         return blocked
-    return _command("export_file", {"path": path})
+    return _command("export_file", {"path": path, "overwrite": overwrite})
 
 
 @mcp.tool()

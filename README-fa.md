@@ -11,7 +11,7 @@
 راهنمای قدم‌به‌قدم نصب: [START_HERE_FA.md](START_HERE_FA.md) ·
 نسخه انگلیسی: [README.md](README.md)
 
-## وضعیت — نسخه 1.5.1، تأیید زنده
+## وضعیت — نسخه 1.5.2، در حال اجرا روی سیستم توسعه (انتشار گیت‌هاب در انتظار)
 
 توسعه و تست سرتاسری روی **SOLIDWORKS Design Premium 2026 SP3.2** و
 Visual Studio 2026:
@@ -43,9 +43,11 @@ Visual Studio 2026:
 ## سه راه استفاده
 
 1. **پنل چت داخل سالیدورک** — تب «SolidWorks AI Chat» توی Task Pane؛
-   بدون ترمینال. ارائه‌دهنده‌ها: Gemini، یا هر سرور OpenAI-compatible با هر
-   دو پروتکل Chat Completions و Responses API — لوکال با Ollama / LM Studio
-   یا ابری با OpenRouter، ‏Groq، ‏DeepSeek و NVIDIA NIM.
+   بدون ترمینال. ارائه‌دهنده‌ها: Gemini، یا پریست‌های آماده‌ی OpenAI-compatible
+   (OpenAI، ‏Anthropic، ‏NVIDIA، ‏OpenRouter، ‏DeepSeek، ‏Groq، ‏Together، ‏Mistral،
+   ‏xAI و Ollama) که هر کدام کلید و مدل خودشان را به خاطر می‌سپارند، به‌علاوه‌ی یک
+   اسلات آزاد Custom. پشتیبانی از Chat Completions و Responses API؛ لوکال با Ollama
+   یا ابری با همین پریست‌ها.
 2. **سرور MCP** — برای Claude، ‏Cursor، ‏Gemini CLI، ‏Codex، ‏Cline و...
    (stdio، با حالت لینک HTTP اختیاری).
 3. **بریج لوکال** — `localhost:8765` برای هر اسکریپتی؛ ابزار آماده‌ش

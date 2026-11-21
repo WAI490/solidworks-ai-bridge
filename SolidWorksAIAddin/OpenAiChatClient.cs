@@ -154,16 +154,34 @@ namespace SolidWorksAIAddin
                         : content;
                 }
 
+                string stopError = null; // stop-on-error: after the first
+                // failed tool, the rest of the batch is not executed.
                 foreach (var callObj in toolCalls)
                 {
                     var call = (Dictionary<string, object>)callObj;
                     string id = call.ContainsKey("id") ? call["id"] as string : "";
                     var fn = call.ContainsKey("function") ? call["function"] as Dictionary<string, object> : null;
                     string name = fn != null && fn.ContainsKey("name") ? fn["name"] as string : "";
-                    var result = ExecuteTraced(name, ParseArguments(fn));
+                    Dictionary<string, object> result;
+                    if (stopError != null)
+                    {
+                        _onToolTrace?.Invoke("tool: " + name + " -> SKIPPED (stopped after an earlier failure)");
+                        result = new Dictionary<string, object> { { "ok", false },
+                            { "error", "Not executed: an earlier tool call in this batch failed and execution stopped." } };
+                    }
+                    else
+                    {
+                        result = ExecuteTraced(name, ParseArguments(fn));
+                        bool okR = result.ContainsKey("ok") && result["ok"] is bool && (bool)result["ok"];
+                        if (!okR)
+                            stopError = "tool '" + name + "' failed: "
+                                        + (result.ContainsKey("error") ? result["error"] : "unknown error");
+                    }
                     _messages.Add(Obj("role", "tool", "tool_call_id", id,
                         "content", _json.Serialize(result)));
                 }
+                if (stopError != null)
+                    return "(Stopped: " + stopError + " The remaining steps were not executed.)";
             }
             return "(Stopped after 20 tool rounds. Ask me to continue if the task is unfinished.)";
         }
@@ -233,16 +251,33 @@ namespace SolidWorksAIAddin
                         ? "(The model returned an empty response. Wait a few seconds and try again.)"
                         : string.Join("\n", texts.ToArray());
 
+                string stopError = null;
                 foreach (var call in calls)
                 {
                     string callId = call.ContainsKey("call_id") ? call["call_id"] as string : "";
                     string name = call.ContainsKey("name") ? call["name"] as string : "";
-                    var args = ParseArgumentsString(
-                        call.ContainsKey("arguments") ? call["arguments"] as string : null);
-                    var result = ExecuteTraced(name, args);
+                    Dictionary<string, object> result;
+                    if (stopError != null)
+                    {
+                        _onToolTrace?.Invoke("tool: " + name + " -> SKIPPED (stopped after an earlier failure)");
+                        result = new Dictionary<string, object> { { "ok", false },
+                            { "error", "Not executed: an earlier tool call in this batch failed and execution stopped." } };
+                    }
+                    else
+                    {
+                        var args = ParseArgumentsString(
+                            call.ContainsKey("arguments") ? call["arguments"] as string : null);
+                        result = ExecuteTraced(name, args);
+                        bool okR = result.ContainsKey("ok") && result["ok"] is bool && (bool)result["ok"];
+                        if (!okR)
+                            stopError = "tool '" + name + "' failed: "
+                                        + (result.ContainsKey("error") ? result["error"] : "unknown error");
+                    }
                     _items.Add(Obj("type", "function_call_output", "call_id", callId,
                         "output", _json.Serialize(result)));
                 }
+                if (stopError != null)
+                    return "(Stopped: " + stopError + " The remaining steps were not executed.)";
             }
             return "(Stopped after 20 tool rounds. Ask me to continue if the task is unfinished.)";
         }
@@ -267,6 +302,15 @@ namespace SolidWorksAIAddin
         /// <summary>Trace + execute one tool call; return its result dict.</summary>
         private Dictionary<string, object> ExecuteTraced(string name, Dictionary<string, object> args)
         {
+            if (args == null)
+            {
+                // Malformed argument JSON: never degrade into an empty-args
+                // execution (defaults could change the model unintendedly).
+                _onToolTrace?.Invoke("tool: " + name);
+                _onToolTrace?.Invoke("tool: " + name + " -> FAILED: arguments were not valid JSON; the call was not executed.");
+                return new Dictionary<string, object> { { "ok", false },
+                    { "error", "Tool arguments were not valid JSON; the call was not executed." } };
+            }
             _onToolTrace?.Invoke("tool: " + name);
             Dictionary<string, object> result;
             try
@@ -288,14 +332,18 @@ namespace SolidWorksAIAddin
 
         /// <summary>Tool-call arguments arrive as a JSON string (some local
         /// servers send an object instead) - accept both, never crash.</summary>
-        /// <summary>Tool-call arguments arrive as a JSON string (some local
-        /// servers send an object instead) - accept both, never crash.</summary>
+        /// <summary>Returns null when the arguments are present but malformed
+        /// (invalid JSON, a JSON array/scalar) - the caller must refuse the
+        /// call rather than execute it with empty arguments. Absent or empty
+        /// arguments legitimately mean "no parameters".</summary>
         private Dictionary<string, object> ParseArguments(Dictionary<string, object> fn)
         {
             if (fn == null || !fn.ContainsKey("arguments")) return new Dictionary<string, object>();
             var asDict = fn["arguments"] as Dictionary<string, object>;
             if (asDict != null) return asDict;
-            return ParseArgumentsString(fn["arguments"] as string);
+            var asText = fn["arguments"] as string;
+            if (asText != null) return ParseArgumentsString(asText);
+            return null; // an array/scalar where an object belongs
         }
 
         private Dictionary<string, object> ParseArgumentsString(string text)
@@ -303,10 +351,9 @@ namespace SolidWorksAIAddin
             if (string.IsNullOrWhiteSpace(text)) return new Dictionary<string, object>();
             try
             {
-                return _json.Deserialize<Dictionary<string, object>>(text)
-                       ?? new Dictionary<string, object>();
+                return _json.Deserialize<Dictionary<string, object>>(text); // null on "null"/invalid shape
             }
-            catch { return new Dictionary<string, object>(); }
+            catch { return null; }
         }
 
         private async Task<Dictionary<string, object>> PostJsonAsync(string url, Dictionary<string, object> body)

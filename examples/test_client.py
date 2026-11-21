@@ -10,15 +10,18 @@ import urllib.request
 BASE = "http://localhost:8765"
 
 
+HEADERS = {"Content-Type": "application/json", "X-SWAI-Bridge": "1"}
+
+
 def get(path):
-    with urllib.request.urlopen(BASE + path, timeout=15) as r:
+    req = urllib.request.Request(BASE + path, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=15) as r:
         return json.loads(r.read().decode())
 
 
 def cmd(action, params=None):
     body = json.dumps({"action": action, "params": params or {}}).encode()
-    req = urllib.request.Request(BASE + "/command", data=body,
-                                 headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(BASE + "/command", data=body, headers=HEADERS)
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read().decode())
 

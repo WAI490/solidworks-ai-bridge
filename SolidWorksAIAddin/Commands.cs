@@ -339,6 +339,11 @@ namespace SolidWorksAIAddin
                         string.Equals(other.GetPathName(), fullPath, StringComparison.OrdinalIgnoreCase))
                         throw new Exception("'" + path + "' is already open in SolidWorks as another document; close that document first, then save.");
                 }
+            // Same overwrite protection the MCP wrappers enforce: never
+            // silently replace an existing file (this also covers
+            // export_file, which routes through SaveAs).
+            if (File.Exists(fullPath) && !GetBool(p, "overwrite", false))
+                throw new Exception("'" + path + "' already exists. Call again with overwrite=true if replacing it is intended.");
             string dir = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             int errors = 0, warnings = 0;

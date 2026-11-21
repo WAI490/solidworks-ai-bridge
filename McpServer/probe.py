@@ -15,6 +15,7 @@ Values are auto-typed: numbers become numbers, true/false become booleans,
 
 import json
 import sys
+import urllib.error
 import urllib.request
 
 BRIDGE_URL = "http://localhost:8765/command"
@@ -51,9 +52,13 @@ def main() -> None:
     body = json.dumps({"action": action, "params": params}).encode("utf-8")
     req = urllib.request.Request(
         BRIDGE_URL, data=body,
-        headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=60) as r:
-        result = json.loads(r.read().decode("utf-8"))
+        headers={"Content-Type": "application/json", "X-SWAI-Bridge": "1"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            result = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(f"Bridge refused the request: HTTP {e.code} - {e.read().decode('utf-8', 'replace')}")
+        return
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

@@ -12,7 +12,7 @@ SolidWorks install — everything runs locally.
 Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 [START_HERE_FA.md](START_HERE_FA.md)
 
-## Status — v1.5.1, verified live
+## Status — v1.5.2, running on the dev machine (GitHub release pending)
 
 Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 (rev 34.3.2), Visual Studio 2026, Windows 11:
@@ -46,7 +46,7 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 
 | Path | What you use | Notes |
 |---|---|---|
-| **Chat pane inside SolidWorks** | The "SolidWorks AI Chat" Task Pane | No terminal at all. Gemini, or any OpenAI-compatible server (Chat Completions **and** Responses API): Ollama / LM Studio locally, OpenRouter, Groq, DeepSeek, NVIDIA NIM. |
+| **Chat pane inside SolidWorks** | The "SolidWorks AI Chat" Task Pane | No terminal at all. Gemini, or OpenAI-compatible provider presets (Chat Completions **and** Responses API) - OpenAI, Anthropic, NVIDIA, OpenRouter, DeepSeek, Groq, Together, Mistral, xAI, Ollama - each remembering its own key and model, plus a free-form Custom slot. |
 | **MCP server** | Claude, Cursor, Gemini CLI, Codex, Cline... | Standard MCP (stdio); optional HTTP link mode (`http://localhost:8000/mcp`) and a Cloudflare-tunnel public link (see the security warning in `McpServer/LINK_MODE_FA.md`). |
 | **Localhost bridge** | Any script | `POST http://localhost:8765/command` with `{"action": ..., "params": {...}}`. `McpServer/probe.py` is a ready-made CLI for it. |
 

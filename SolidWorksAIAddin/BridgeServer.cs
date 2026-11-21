@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 using System.Web.Script.Serialization;
 using SolidWorks.Interop.sldworks;
 
@@ -42,7 +43,7 @@ namespace SolidWorksAIAddin
 
         /// <summary>Run SolidWorks work on the main thread when possible.</summary>
         private object OnMainThread(Func<object> work)
-            => _dispatcher != null && _dispatcher.Available ? _dispatcher.Invoke(work) : work();
+            => _dispatcher != null ? _dispatcher.Invoke(work) : work();
 
         public void Start()
         {
@@ -61,11 +62,19 @@ namespace SolidWorksAIAddin
             // disposes the main-thread dispatcher right after Stop returns,
             // and a handler still marshalling COM work through it would
             // race the teardown.
+            // Stop() runs on SolidWorks' main thread (DisconnectFromSW),
+            // and the in-flight handlers marshal their COM work back to
+            // THIS thread through Control.Invoke - a plain Thread.Sleep
+            // would starve the very message loop they are waiting for and
+            // the wait would always burn the full timeout. Pump messages
+            // while waiting so pending Invokes complete and the counter
+            // actually drops.
             int waited = 0;
             while (Volatile.Read(ref _inFlight) > 0 && waited < 15000)
             {
-                Thread.Sleep(50);
-                waited += 50;
+                try { Application.DoEvents(); } catch { }
+                Thread.Sleep(10);
+                waited += 10;
             }
         }
 
@@ -230,7 +239,7 @@ namespace SolidWorksAIAddin
             if (path == "/ping")
                 return new Dictionary<string, object>
                 {
-                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.5.1" }
+                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.5.2" }
                 };
 
             if (path == "/info" && method == "GET")

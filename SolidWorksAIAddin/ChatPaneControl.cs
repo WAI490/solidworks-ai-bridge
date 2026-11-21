@@ -21,7 +21,7 @@ namespace SolidWorksAIAddin
     /// DeepSeek in the cloud), chosen in the Provider box. Settings live only
     /// in user environment variables saved from this pane (GEMINI_API_KEY,
     /// OPENAI_API_KEY, SWAI_PROVIDER, SWAI_BASE_URL, SWAI_API_TYPE,
-    /// SWAI_GEMINI_MODEL, SWAI_OPENAI_MODEL) - never in code or files.
+    /// SWAI_GEMINI_MODEL, SWAI_OPENAI_MODEL, per-preset SWAI_P_<ID>_*) - never in code or files.
     /// UI text is English on purpose (the user's standing preference for tooling).
     ///
     /// Layout: a bordered connection section, a stretching conversation,
@@ -63,6 +63,7 @@ namespace SolidWorksAIAddin
         private string _geminiBuiltFor; // "key|model" the live Gemini client was built with
         private string _openAiBuiltFor; // "key|base|model|api" for the OpenAI client
         private bool _busy;
+        private volatile bool _paneGone; // set on Dispose: in-flight sends must stop touching UI/tools
         private string _memoryTail = ""; // PaneMemory journal tail, injected into the clients
         private System.Collections.Generic.List<string> _traceCollector; // tool outcomes of the send in flight
 
@@ -72,6 +73,75 @@ namespace SolidWorksAIAddin
         private string _geminiKey = "", _geminiModel = "gemini-2.5-flash";
         private string _openAiKey = "", _openAiModel = "", _openAiBase = "http://localhost:11434/v1";
         private string _openAiApi = "chat"; // "chat" (Chat Completions) or "responses" (Responses API)
+
+        // Provider presets: besides the native Gemini client, the pane
+        // offers named OpenAI-compatible presets. Picking one fills its base
+        // URL and a suggested model; each preset remembers its own key,
+        // model, base URL and API flavour (user env vars SWAI_P_<ID>_KEY /
+        // _MODEL / _URL / _API). "custom" is the free-form slot.
+        private sealed class ProviderPreset
+        {
+            public string Id, Name, BaseUrl, Model;
+        }
+        private static readonly ProviderPreset[] Presets =
+        {
+            new ProviderPreset { Id = "gemini",    Name = "Gemini" },
+            new ProviderPreset { Id = "openai",    Name = "OpenAI",             BaseUrl = "https://api.openai.com/v1",           Model = "gpt-4o" },
+            new ProviderPreset { Id = "anthropic", Name = "Anthropic (Claude)", BaseUrl = "https://api.anthropic.com/v1",       Model = "claude-sonnet-4-5" },
+            new ProviderPreset { Id = "nvidia",    Name = "NVIDIA",             BaseUrl = "https://integrate.api.nvidia.com/v1", Model = "nvidia/nemotron-3.5-super-vl-120b-a12b" },
+            new ProviderPreset { Id = "openrouter", Name = "OpenRouter",        BaseUrl = "https://openrouter.ai/api/v1",         Model = "deepseek/deepseek-chat" },
+            new ProviderPreset { Id = "deepseek",  Name = "DeepSeek",           BaseUrl = "https://api.deepseek.com/v1",          Model = "deepseek-chat" },
+            new ProviderPreset { Id = "groq",      Name = "Groq",               BaseUrl = "https://api.groq.com/openai/v1",       Model = "llama-3.3-70b-versatile" },
+            new ProviderPreset { Id = "together",  Name = "Together",           BaseUrl = "https://api.together.xyz/v1",          Model = "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+            new ProviderPreset { Id = "mistral",   Name = "Mistral",            BaseUrl = "https://api.mistral.ai/v1",            Model = "mistral-large-latest" },
+            new ProviderPreset { Id = "xai",       Name = "xAI (Grok)",         BaseUrl = "https://api.x.ai/v1",                  Model = "grok-4" },
+            new ProviderPreset { Id = "ollama",    Name = "Ollama (local)",     BaseUrl = "http://localhost:11434/v1",            Model = "llama3.1" },
+            new ProviderPreset { Id = "custom",    Name = "Custom",             BaseUrl = "http://localhost:11434/v1",            Model = "" },
+        };
+        private sealed class ProviderSlot
+        {
+            public string Key = "", Model = "", Base = "", Api = "";
+        }
+        private readonly System.Collections.Generic.Dictionary<string, ProviderSlot> _slots =
+            new System.Collections.Generic.Dictionary<string, ProviderSlot>();
+
+        private static ProviderPreset PresetById(string id)
+        {
+            foreach (var p in Presets)
+                if (string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) return p;
+            return Presets[Presets.Length - 1]; // custom
+        }
+        private static int IndexOfPreset(string id)
+        {
+            for (int i = 0; i < Presets.Length; i++)
+                if (string.Equals(Presets[i].Id, id, StringComparison.OrdinalIgnoreCase)) return i;
+            return 0;
+        }
+        private ProviderSlot SlotFor(string id)
+        {
+            ProviderSlot slot;
+            if (!_slots.TryGetValue(id, out slot)) { slot = new ProviderSlot(); _slots[id] = slot; }
+            return slot;
+        }
+        /// <summary>Copy the live OpenAI fields into the shown preset's slot.</summary>
+        private void StashCurrentSlot()
+        {
+            if (_shownProvider == "gemini") return;
+            var slot = SlotFor(_shownProvider);
+            slot.Key = _openAiKey; slot.Model = _openAiModel;
+            slot.Base = _openAiBase; slot.Api = _openAiApi;
+        }
+        /// <summary>Load a preset's slot into the live OpenAI fields,
+        /// falling back to the preset's suggested model / base URL.</summary>
+        private void LoadSlot(string id)
+        {
+            var preset = PresetById(id);
+            var slot = SlotFor(preset.Id);
+            _openAiKey = slot.Key;
+            _openAiModel = slot.Model.Length > 0 ? slot.Model : (preset.Model ?? "");
+            _openAiBase = slot.Base.Length > 0 ? slot.Base : (preset.BaseUrl ?? "");
+            _openAiApi = slot.Api == "responses" ? "responses" : "chat";
+        }
 
         private TableLayoutPanel _root;
         private TableLayoutPanel _connectionRows;
@@ -110,14 +180,45 @@ namespace SolidWorksAIAddin
 
             _geminiKey = ReadEnv("GEMINI_API_KEY") ?? "";
             _geminiModel = ReadEnv("SWAI_GEMINI_MODEL") ?? "gemini-2.5-flash";
-            _openAiKey = ReadEnv("OPENAI_API_KEY") ?? "";
-            _openAiModel = ReadEnv("SWAI_OPENAI_MODEL") ?? "";
-            _openAiBase = ReadEnv("SWAI_BASE_URL") ?? "http://localhost:11434/v1";
-            _openAiApi = ReadEnv("SWAI_API_TYPE") ?? "chat";
-            bool openAi = string.Equals(ReadEnv("SWAI_PROVIDER"), "openai", StringComparison.OrdinalIgnoreCase);
+            // Per-preset slots: each OpenAI-compatible preset remembers its
+            // own key / model / base URL / API flavour.
+            foreach (var p in Presets)
+            {
+                if (p.Id == "gemini") continue;
+                var slot = SlotFor(p.Id);
+                string pre = "SWAI_P_" + p.Id.ToUpperInvariant() + "_";
+                slot.Key = ReadEnv(pre + "KEY") ?? "";
+                slot.Model = ReadEnv(pre + "MODEL") ?? "";
+                slot.Base = ReadEnv(pre + "URL") ?? "";
+                slot.Api = ReadEnv(pre + "API") ?? "";
+            }
+            // Which provider was shown last? This version saves SWAI_PROVIDER
+            // as "gemini" or "preset:<id>". The pre-preset version saved
+            // "openai" for its single OpenAI-compatible slot: migrate that to
+            // the preset whose URL matches the saved base URL (else Custom)
+            // and seed the slot from the legacy single-slot variables.
+            string savedProvider = ReadEnv("SWAI_PROVIDER") ?? "";
+            string initial = "gemini";
+            if (savedProvider.StartsWith("preset:", StringComparison.OrdinalIgnoreCase))
+                initial = PresetById(savedProvider.Substring(7)).Id;
+            else if (string.Equals(savedProvider, "openai", StringComparison.OrdinalIgnoreCase))
+            {
+                string legacyBase = (ReadEnv("SWAI_BASE_URL") ?? "").Trim();
+                initial = "custom";
+                if (legacyBase.Length > 0)
+                    foreach (var p in Presets)
+                        if (p.BaseUrl != null && string.Equals(p.BaseUrl, legacyBase, StringComparison.OrdinalIgnoreCase))
+                            initial = p.Id;
+                var slot = SlotFor(initial);
+                if (slot.Key.Length == 0) slot.Key = ReadEnv("OPENAI_API_KEY") ?? "";
+                if (slot.Model.Length == 0) slot.Model = ReadEnv("SWAI_OPENAI_MODEL") ?? "";
+                if (slot.Base.Length == 0) slot.Base = legacyBase;
+                if (slot.Api.Length == 0) slot.Api = ReadEnv("SWAI_API_TYPE") ?? "chat";
+            }
+            LoadSlot(initial != "gemini" ? initial : "custom");
             _providerBox.SelectedIndexChanged += OnProviderChanged;
             _suppressProviderEvent = true;
-            _providerBox.SelectedIndex = openAi ? 1 : 0;
+            _providerBox.SelectedIndex = IndexOfPreset(initial);
             _suppressProviderEvent = false;
             ApplyProviderToBoxes();
 
@@ -309,7 +410,7 @@ namespace SolidWorksAIAddin
                 DropDownWidth = 200,
                 Font = UiFont,
             };
-            _providerBox.Items.AddRange(new object[] { "Gemini", "OpenAI-compatible" });
+            foreach (var p in Presets) _providerBox.Items.Add(p.Name);
             // No SelectedIndex here and no event hookup: Initialize attaches
             // the handler and picks the saved provider (avoids the handler
             // firing mid-construction, before the other boxes exist).
@@ -399,7 +500,7 @@ namespace SolidWorksAIAddin
             _connectionRows.Controls.Add(_modelBox, 1, 4);
             _settingsLabels = new[] { providerLabel, keyLabel, _baseUrlLabel, _apiLabel, _modelLabel };
             _settingsEditors = new Control[] { _providerBox, keyRow, _baseUrlBox, _apiBox, _modelBox };
-            _connectionRows.SizeChanged += (s, e) => LayoutTopRows(_shownProvider == "openai");
+            _connectionRows.SizeChanged += (s, e) => LayoutTopRows(_shownProvider != "gemini");
             settings.Controls.Add(_connectionRows, 0, 1);
             border.Controls.Add(settings);
             top.Controls.Add(border, 0, 1);
@@ -430,7 +531,7 @@ namespace SolidWorksAIAddin
             foreach (var label in _settingsLabels)
                 labelWidth = Math.Max(labelWidth, label.PreferredWidth);
             int editorWidth = Math.Max(
-                TextRenderer.MeasureText("OpenAI-compatible", _providerBox.Font).Width,
+                TextRenderer.MeasureText("Anthropic (Claude)", _providerBox.Font).Width,
                 TextRenderer.MeasureText("Chat Completions", _apiBox.Font).Width)
                 + SystemInformation.VerticalScrollBarWidth + labelGap;
             bool stacked = _connectionRows.ClientSize.Width < labelWidth + labelGap + editorWidth;
@@ -668,9 +769,20 @@ namespace SolidWorksAIAddin
         private void OnSaveKey(object sender, EventArgs e)
         {
             CaptureBoxes();
-            WriteEnv("SWAI_PROVIDER", _shownProvider);
+            WriteEnv("SWAI_PROVIDER", _shownProvider == "gemini" ? "gemini" : "preset:" + _shownProvider);
             WriteEnv("GEMINI_API_KEY", _geminiKey);
             WriteEnv("SWAI_GEMINI_MODEL", _geminiModel);
+            foreach (var p in Presets)
+            {
+                if (p.Id == "gemini") continue;
+                var slot = SlotFor(p.Id);
+                string pre = "SWAI_P_" + p.Id.ToUpperInvariant() + "_";
+                WriteEnv(pre + "KEY", slot.Key);
+                WriteEnv(pre + "MODEL", slot.Model);
+                WriteEnv(pre + "URL", slot.Base);
+                WriteEnv(pre + "API", slot.Api);
+            }
+            // Legacy single-slot mirrors (external tools read these).
             WriteEnv("OPENAI_API_KEY", _openAiKey);
             WriteEnv("SWAI_OPENAI_MODEL", _openAiModel);
             WriteEnv("SWAI_BASE_URL", _openAiBase);
@@ -695,7 +807,7 @@ namespace SolidWorksAIAddin
         /// <summary>Stash the boxes into the fields of the provider they show.</summary>
         private void CaptureBoxes()
         {
-            if (_shownProvider == "openai")
+            if (_shownProvider != "gemini")
             {
                 _openAiKey = _keyBox.Text.Trim();
                 _openAiModel = _modelBox.Text.Trim();
@@ -707,13 +819,17 @@ namespace SolidWorksAIAddin
                 _geminiKey = _keyBox.Text.Trim();
                 _geminiModel = _modelBox.Text.Trim();
             }
+            StashCurrentSlot();
         }
 
         /// <summary>Fill the boxes from the selected provider's fields.</summary>
         private void ApplyProviderToBoxes()
         {
-            bool openAi = _providerBox.SelectedIndex == 1;
-            _shownProvider = openAi ? "openai" : "gemini";
+            int idx = _providerBox.SelectedIndex;
+            var preset = idx >= 0 && idx < Presets.Length ? Presets[idx] : Presets[0];
+            bool openAi = preset.Id != "gemini";
+            if (openAi && _shownProvider != preset.Id) LoadSlot(preset.Id);
+            _shownProvider = preset.Id;
             _keyBox.Text = openAi ? _openAiKey : _geminiKey;
             _modelBox.Text = openAi ? _openAiModel : _geminiModel;
             _baseUrlBox.Text = _openAiBase;
@@ -727,10 +843,16 @@ namespace SolidWorksAIAddin
 
         private void RefreshStatus()
         {
-            if (_shownProvider == "openai")
-                SetStatus(_openAiBase.Length == 0
-                    ? "OpenAI-compatible: set a Base URL (Ollama: http://localhost:11434/v1)."
-                    : "Ready - OpenAI-compatible (" + _openAiBase + ").");
+            if (_shownProvider != "gemini")
+            {
+                var p = PresetById(_shownProvider);
+                if (_openAiBase.Length == 0)
+                    SetStatus(p.Name + ": set a Base URL (Ollama: http://localhost:11434/v1).");
+                else if (_openAiKey.Length == 0 && _shownProvider != "ollama")
+                    SetStatus(p.Name + ": paste your API key above and press Save.");
+                else
+                    SetStatus("Ready - " + p.Name + " (" + _openAiBase + ").");
+            }
             else
                 SetStatus(_geminiKey.Length == 0
                     ? "Paste your Gemini API key above and press Save."
@@ -761,7 +883,7 @@ namespace SolidWorksAIAddin
             if (text.Length == 0) return;
 
             CaptureBoxes();
-            bool openAi = _shownProvider == "openai";
+            bool openAi = _shownProvider != "gemini";
             if (!openAi && _geminiKey.Length == 0)
             {
                 AppendLine("Set your Gemini API key first (top of this pane), then press Save.", Destructive, false);
@@ -769,7 +891,7 @@ namespace SolidWorksAIAddin
             }
             if (openAi && _openAiModel.Length == 0)
             {
-                AppendLine("Type the model name first (OpenAI-compatible mode). Examples: llama3.1 or qwen2.5-coder for Ollama; the provider's model slug for OpenRouter/Groq/DeepSeek.", Destructive, false);
+                AppendLine("Type the model name first. Each provider preset suggests one in the Model box - you can replace it with any model the provider serves.", Destructive, false);
                 return;
             }
             if (_commands == null)
@@ -816,8 +938,7 @@ namespace SolidWorksAIAddin
                 }
                 _traceCollector = null;
                 _busy = false;
-                _sendBtn.Enabled = true;
-                _sendBtn.Text = "Send";
+                if (!_paneGone) { _sendBtn.Enabled = true; _sendBtn.Text = "Send"; }
             }
         }
 
@@ -833,7 +954,7 @@ namespace SolidWorksAIAddin
             if (text.Length == 0) return;
 
             CaptureBoxes();
-            bool openAi = _shownProvider == "openai";
+            bool openAi = _shownProvider != "gemini";
             if (!openAi && _geminiKey.Length == 0)
             {
                 AppendLine("Set your Gemini API key first (top of this pane), then press Save.", Destructive, false);
@@ -841,7 +962,7 @@ namespace SolidWorksAIAddin
             }
             if (openAi && _openAiModel.Length == 0)
             {
-                AppendLine("Type the model name first (OpenAI-compatible mode).", Destructive, false);
+                AppendLine("Type the model name first. Each provider preset suggests one in the Model box.", Destructive, false);
                 return;
             }
             if (_commands == null)
@@ -884,7 +1005,7 @@ namespace SolidWorksAIAddin
             {
                 _busy = false;
                 _sendBtn.Enabled = true;
-                _planBtn.Enabled = true;
+                if (!_paneGone) _planBtn.Enabled = true;
             }
         }
 
@@ -905,7 +1026,7 @@ namespace SolidWorksAIAddin
 
         private void EnsureActiveClient()
         {
-            if (_shownProvider == "openai")
+            if (_shownProvider != "gemini")
             {
                 string sig = _openAiKey + "|" + _openAiBase + "|" + _openAiModel + "|" + _openAiApi;
                 if (_openAiClient != null && _openAiBuiltFor == sig) return;
@@ -924,17 +1045,26 @@ namespace SolidWorksAIAddin
         }
 
         /// <summary>Run one bridge action on the SW main thread; return its result dict.</summary>
+        protected override void Dispose(bool disposing)
+        {
+            _paneGone = true;
+            base.Dispose(disposing);
+        }
+
         private Dictionary<string, object> ExecuteTool(string action, Dictionary<string, object> args)
         {
+            if (_paneGone)
+                return new Dictionary<string, object> { { "ok", false },
+                    { "error", "The chat pane was closed; execution stopped." } };
             Func<object> work = () => _commands.Execute(action, args ?? new Dictionary<string, object>());
-            object result = (_dispatcher != null && _dispatcher.Available) ? _dispatcher.Invoke(work) : work();
+            object result = _dispatcher != null ? _dispatcher.Invoke(work) : work();
             return result as Dictionary<string, object>
                    ?? new Dictionary<string, object> { { "ok", false }, { "error", "Unexpected result type." } };
         }
 
         private void AppendLine(string text, Color color, bool bold)
         {
-            if (_history == null) return;
+            if (_paneGone || _history == null) return;
             text = StripMarkdown(text);
             bool rtl = IsRtlDominant(text);
             _history.SelectionStart = _history.TextLength;
@@ -1032,6 +1162,7 @@ namespace SolidWorksAIAddin
 
         private void SetStatus(string text)
         {
+            if (_paneGone) return;
             if (_status != null) _status.Text = text;
             if (_statusDot != null)
             {

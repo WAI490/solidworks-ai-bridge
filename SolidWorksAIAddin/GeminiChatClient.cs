@@ -38,8 +38,11 @@ namespace SolidWorksAIAddin
             "'SolidWorks AI Bridge' add-in. You control SolidWorks through the provided " +
             "tools. All dimensions are in millimetres. Build exactly what the user asks, " +
             "then verify with get_mass_properties when a volume can be checked, and report " +
-            "the measured values. If a tool returns ok:false, read its error, try a sensible " +
-            "fix once, otherwise explain the problem to the user. Keep final answers short " +
+            "the measured values. If a tool returns ok:false, do NOT retry it and do NOT " +
+            "work around it: report its exact error to the user and stop. save_as and export_file " +
+            "refuse to overwrite an existing file: pass overwrite=true ONLY when the user explicitly " +
+            "asked to replace that file; if a save is refused because the file exists, report it and " +
+            "ask - never retry with overwrite=true on your own. Keep final answers short " +
             "and concrete. Reply in the same language the user writes in (Persian or English).";
 
         public GeminiChatClient(
@@ -152,34 +155,58 @@ namespace SolidWorksAIAddin
                     return string.Join("\n", texts.ToArray());
 
                 var responseParts = new List<object>();
+                string stopError = null; // stop-on-error rule: after the first
+                // failed tool, nothing else in this batch executes.
                 foreach (var call in calls)
                 {
                     string name = call.ContainsKey("name") ? (string)call["name"] : "";
-                    var args = call.ContainsKey("args") && call["args"] is Dictionary<string, object>
-                        ? (Dictionary<string, object>)call["args"]
-                        : new Dictionary<string, object>();
-
-                    _onToolTrace?.Invoke("tool: " + name);
                     Dictionary<string, object> result;
-                    try
+                    if (stopError != null)
                     {
-                        result = _executor(name, args)
-                                 ?? new Dictionary<string, object> { { "ok", false }, { "error", "No result." } };
+                        _onToolTrace?.Invoke("tool: " + name + " -> SKIPPED (stopped after an earlier failure)");
+                        result = new Dictionary<string, object> { { "ok", false },
+                            { "error", "Not executed: an earlier tool call in this batch failed and execution stopped." } };
                     }
-                    catch (Exception ex)
+                    else if (call.ContainsKey("args") && !(call["args"] is Dictionary<string, object>))
                     {
-                        result = new Dictionary<string, object> { { "ok", false }, { "error", ex.Message } };
+                        // Malformed arguments must never degrade into an
+                        // empty-args execution with default dimensions.
+                        _onToolTrace?.Invoke("tool: " + name);
+                        _onToolTrace?.Invoke("tool: " + name + " -> FAILED: arguments were not a JSON object; the call was not executed.");
+                        result = new Dictionary<string, object> { { "ok", false },
+                            { "error", "Tool arguments were not a JSON object; the call was not executed." } };
+                        stopError = "tool '" + name + "' failed: " + result["error"];
                     }
-                    bool ok = result.ContainsKey("ok") && result["ok"] is bool && (bool)result["ok"];
-                    string traceLine = "tool: " + name + (ok ? " -> ok" : " -> FAILED");
-                    if (!ok && result.ContainsKey("error"))
-                        traceLine += ": " + result["error"]; // show WHY in the pane - vital for debugging
-                    _onToolTrace?.Invoke(traceLine);
-
+                    else
+                    {
+                        var args = call.ContainsKey("args")
+                            ? (Dictionary<string, object>)call["args"]
+                            : new Dictionary<string, object>();
+                        _onToolTrace?.Invoke("tool: " + name);
+                        try
+                        {
+                            result = _executor(name, args)
+                                     ?? new Dictionary<string, object> { { "ok", false }, { "error", "No result." } };
+                        }
+                        catch (Exception ex)
+                        {
+                            result = new Dictionary<string, object> { { "ok", false }, { "error", ex.Message } };
+                        }
+                        bool ok = result.ContainsKey("ok") && result["ok"] is bool && (bool)result["ok"];
+                        string traceLine = "tool: " + name + (ok ? " -> ok" : " -> FAILED");
+                        if (!ok && result.ContainsKey("error"))
+                            traceLine += ": " + result["error"]; // show WHY in the pane - vital for debugging
+                        _onToolTrace?.Invoke(traceLine);
+                        if (!ok)
+                            stopError = "tool '" + name + "' failed: "
+                                        + (result.ContainsKey("error") ? result["error"] : "unknown error");
+                    }
                     responseParts.Add(Obj("functionResponse",
                         Obj("name", name, "response", result)));
                 }
                 _contents.Add(Obj("role", "user", "parts", responseParts));
+                if (stopError != null)
+                    return "(Stopped: " + stopError + " The remaining steps were not executed.)";
             }
             return "(Stopped after 20 tool rounds. Ask me to continue if the task is unfinished.)";
         }
@@ -256,10 +283,12 @@ namespace SolidWorksAIAddin
                 new[] { Num("radius", "Radius in mm"), Num("height", "Height in mm") }));
             list.Add(Fn("list_features", "List all features in the active document's feature tree.", null, null));
             list.Add(Fn("get_mass_properties", "Measured volume (mm3), mass (g), centre of mass and bounding box of the active part. Use it to verify a build.", null, null));
-            list.Add(Fn("save_as", "Save the active document to a full file path, e.g. C:\\Users\\sys\\Part1.sldprt.",
-                new[] { "path" }, new[] { Str("path", "Full file path") }));
-            list.Add(Fn("export_file", "Export the active document; the extension decides the format (.STL, .STEP, .IGES...).",
-                new[] { "path" }, new[] { Str("path", "Full file path incl. extension") }));
+            list.Add(FnFull("save_as", "Save the active document to a full file path, e.g. C:\\Users\\sys\\Part1.sldprt. Refuses to overwrite an existing file unless overwrite is true.",
+                Obj("path", Str("path", "Full file path"), "overwrite", Bool("Set true ONLY when the user explicitly asked to replace/overwrite the existing file; otherwise omit it - the save will be refused and you must ask the user")),
+                new[] { "path" }));
+            list.Add(FnFull("export_file", "Export the active document; the extension decides the format (.STL, .STEP, .IGES...). Refuses to overwrite an existing file unless overwrite is true.",
+                Obj("path", Str("path", "Full file path incl. extension"), "overwrite", Bool("Set true ONLY when the user explicitly asked to replace/overwrite the existing file; otherwise omit it - the save will be refused and you must ask the user")),
+                new[] { "path" }));
             list.Add(Fn("save_screenshot", "Save a BMP screenshot of the active document to a full file path.",
                 new[] { "path" }, new[] { Str("path", "Full file path, .bmp") }));
             list.Add(Fn("open", "Open an existing SolidWorks file (.SLDPRT/.SLDASM/.SLDDRW) by full path.",

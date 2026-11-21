@@ -34,12 +34,20 @@ def _command(action: str, params: dict | None = None) -> dict:
     req = urllib.request.Request(
         BRIDGE_URL + "/command",
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "X-SWAI-Bridge": "1"},
         method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # The bridge answered but refused (e.g. 403 without the bridge
+        # header on an old build) - that is NOT "bridge unreachable".
+        return {
+            "ok": False,
+            "error": f"Bridge refused the request: HTTP {e.code} - "
+                     + e.read().decode("utf-8", "replace"),
+        }
     except urllib.error.URLError:
         return {
             "ok": False,
