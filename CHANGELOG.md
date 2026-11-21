@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1] - 2026-11-21
+
+- Supersedes the v1.5.0 installer: that Setup was built ~40 seconds BEFORE the final 1.5.0 DLL rebuild, so its payload carried the previous (1.4.3-stamped) DLL. Rebuild order matters - DLL first, installer second. (Found by a timestamp audit in a second static review.)
+- Bridge: /command and /info now require an `X-SWAI-Bridge: 1` header. A web page cannot set a custom header without a CORS preflight (never granted), which closes the drive-by localhost-command vector; the MCP server sends the header. /ping stays open as a health check.
+- Bridge: real HTTP status codes (403 forbidden, 404 unknown route, 413 body too large, 500 command failure) instead of 200 for everything; the MCP server parses error bodies accordingly. Shutdown wait for in-flight requests raised from 5 s to 15 s.
+- MCP server: WRITE_ACTIONS completed with the document/file-level mutations (open, close_active, save_as, export_file) so they get the same pacing pause as the modelling writes.
+
 ## [1.5.0] - 2026-11-21
 
 - New: **Planner** - a Plan button next to Send in the chat pane. A casual request ("build a three-step shaft for a 20 mm diameter") is first turned into a precise step-by-step plan by a stateless, tool-free model call that also reads the live document state: numbered steps with exact tools and coordinates, an explicit assumptions list for anything unspecified, the expected volume after each major step, and the stop-on-error rule. The plan is shown in the conversation and loaded into the input box - review it, edit any number, then press Send to execute. Verified live end to end: the stepped shaft was built with zero errors at 22,751.989 mm3 against a 22,776.547 mm3 analytic expectation (the delta is exactly the planned 2 mm fillet).

@@ -11,7 +11,7 @@
 راهنمای قدم‌به‌قدم نصب: [START_HERE_FA.md](START_HERE_FA.md) ·
 نسخه انگلیسی: [README.md](README.md)
 
-## وضعیت — نسخه 1.5.0، تأیید زنده
+## وضعیت — نسخه 1.5.1، تأیید زنده
 
 توسعه و تست سرتاسری روی **SOLIDWORKS Design Premium 2026 SP3.2** و
 Visual Studio 2026:

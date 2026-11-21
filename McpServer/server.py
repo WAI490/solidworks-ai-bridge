@@ -48,6 +48,8 @@ WRITE_ACTIONS = {
     "insert_component", "delete_component", "replace_component",
     "set_component_transform", "add_mate", "delete_mate", "suppress_mate",
     "check_motion", "swept_region", "make_drawing",
+    # document/file-level changes (round-2 review): these mutate state too
+    "open", "close_active", "save_as", "export_file",
 }
 PACE_SECONDS = 0.25
 
@@ -56,10 +58,24 @@ BRIDGE_URL = "http://localhost:8765"
 mcp = FastMCP("solidworks", host="127.0.0.1", port=8000)
 
 
+# The bridge requires this header on /command and /info (a web page cannot
+# set a custom header without a CORS preflight, which the bridge never
+# grants - this closes the drive-by localhost-command vector).
+BRIDGE_HEADERS = {"X-SWAI-Bridge": "1"}
+
+
 def _get(path: str) -> dict:
     try:
-        with urllib.request.urlopen(BRIDGE_URL + path, timeout=15) as r:
+        req = urllib.request.Request(BRIDGE_URL + path, headers=BRIDGE_HEADERS)
+        with urllib.request.urlopen(req, timeout=15) as r:
             return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        # The bridge answered with an error status - its JSON body is the
+        # real result (e.g. ok:false), not a connection failure.
+        try:
+            return json.loads(e.read().decode("utf-8"))
+        except Exception:
+            return {"ok": False, "error": f"Bridge returned HTTP {e.code}."}
     except urllib.error.URLError:
         return {
             "ok": False,
@@ -76,12 +92,17 @@ def _command(action: str, params: dict | None = None) -> dict:
     req = urllib.request.Request(
         BRIDGE_URL + "/command",
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **BRIDGE_HEADERS},
         method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             result = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            result = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            return {"ok": False, "error": f"Bridge returned HTTP {e.code}."}
     except urllib.error.URLError:
         return {
             "ok": False,

@@ -2,6 +2,10 @@
 
 Instructions for any AI coding agent working on this project (OpenCode, Claude Code, Codex, Gemini CLI, ...). Read this fully before editing code.
 
+## Session protocol (memory)
+
+Agent sessions are stateless, so this project keeps its memory in **`PROJECT_STATE.md`** in the repo root: current version, verified facts, standing decisions and open items. At the START of every session, read it. At the END of any task that changes code or state, update it — what changed, how it was verified (measured values), and what is next. Never redo work it marks as verified without a concrete reason, and never silently contradict a decision recorded there; flag it instead.
+
 ## What this project is
 
 A SolidWorks add-in (C#, .NET Framework 4.8, x64) that lets an LLM drive SolidWorks 2026 through its COM API: a localhost bridge (port 8765), a Python MCP server (`McpServer/server.py`), and an in-SolidWorks chat pane (Gemini / any OpenAI-compatible API). 88 modelling tools are implemented and live-verified (v1.4.3). Frame convention: parts are built on the Front Plane, centred on origin in X/Y, extruded towards +Z.

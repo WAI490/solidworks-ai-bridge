@@ -62,7 +62,7 @@ namespace SolidWorksAIAddin
             // and a handler still marshalling COM work through it would
             // race the teardown.
             int waited = 0;
-            while (Volatile.Read(ref _inFlight) > 0 && waited < 5000)
+            while (Volatile.Read(ref _inFlight) > 0 && waited < 15000)
             {
                 Thread.Sleep(50);
                 waited += 50;
@@ -107,10 +107,13 @@ namespace SolidWorksAIAddin
                     if (requestLine.Length == 0) return;
 
                     int contentLength = 0;
+                    string bridgeHeader = null;
                     for (int i = 1; i < lines.Length; i++)
                     {
                         if (lines[i].StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                             int.TryParse(lines[i].Substring(15).Trim(), out contentLength);
+                        else if (lines[i].StartsWith("X-SWAI-Bridge:", StringComparison.OrdinalIgnoreCase))
+                            bridgeHeader = lines[i].Substring(14).Trim();
                     }
                     if (contentLength < 0) contentLength = 0;
                     if (contentLength > MaxBodyBytes)
@@ -119,7 +122,7 @@ namespace SolidWorksAIAddin
                         {
                             { "ok", false },
                             { "error", "Request body too large (max " + MaxBodyBytes + " bytes)." }
-                        });
+                        }, 413);
                         return;
                     }
 
@@ -141,6 +144,22 @@ namespace SolidWorksAIAddin
                     string method = parts[0];
                     string path = parts.Length > 1 ? parts[1] : "/";
 
+                    // /command and /info require a custom header. A web page
+                    // cannot set one without a CORS preflight (never granted
+                    // here), which closes the drive-by localhost-command
+                    // vector; local programs are trusted by definition -
+                    // they could drive the COM API directly anyway. /ping
+                    // stays open as a harmless health check.
+                    if ((path == "/command" || path == "/info") && bridgeHeader != "1")
+                    {
+                        WriteJson(stream, new Dictionary<string, object>
+                        {
+                            { "ok", false },
+                            { "error", "Forbidden: missing X-SWAI-Bridge header." }
+                        }, 403);
+                        return;
+                    }
+
                     object result;
                     try
                     {
@@ -153,7 +172,14 @@ namespace SolidWorksAIAddin
                             { "ok", false }, { "error", ex.Message }
                         };
                     }
-                    WriteJson(stream, result);
+                    int status = 200;
+                    var asDict = result as Dictionary<string, object>;
+                    if (asDict != null && asDict.ContainsKey("ok") && asDict["ok"] is bool && !(bool)asDict["ok"])
+                    {
+                        string err = asDict.ContainsKey("error") ? asDict["error"] as string : null;
+                        status = err != null && err.StartsWith("Unknown route") ? 404 : 500;
+                    }
+                    WriteJson(stream, result, status);
                 }
             }
             catch { /* client went away - ignore */ }
@@ -182,12 +208,14 @@ namespace SolidWorksAIAddin
             return ms.Length == 0 ? null : ms.ToArray();
         }
 
-        private void WriteJson(NetworkStream stream, object result)
+        private void WriteJson(NetworkStream stream, object result, int status = 200)
         {
             string json = _json.Serialize(result);
             byte[] payload = Encoding.UTF8.GetBytes(json);
+            string reason = status == 200 ? "OK" : status == 403 ? "Forbidden"
+                : status == 404 ? "Not Found" : status == 413 ? "Payload Too Large" : "Internal Server Error";
             string header =
-                "HTTP/1.1 200 OK\r\n" +
+                "HTTP/1.1 " + status + " " + reason + "\r\n" +
                 "Content-Type: application/json; charset=utf-8\r\n" +
                 "Content-Length: " + payload.Length + "\r\n" +
                 "Connection: close\r\n\r\n";
@@ -202,7 +230,7 @@ namespace SolidWorksAIAddin
             if (path == "/ping")
                 return new Dictionary<string, object>
                 {
-                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.5.0" }
+                    { "ok", true }, { "service", "solidworks-ai-bridge" }, { "version", "1.5.1" }
                 };
 
             if (path == "/info" && method == "GET")

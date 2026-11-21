@@ -71,6 +71,10 @@ namespace SolidWorksAIAddin
             _items.Clear();
         }
 
+        /// <summary>The pane's work journal (PaneMemory) - same contract as
+        /// GeminiChatClient.MemoryContext.</summary>
+        public string MemoryContext { get; set; } = "";
+
         /// <summary>One stateless text completion: NO tools, NO shared
         /// history - the pane's planner uses it to draft an execution plan
         /// that the user reviews before the normal tool loop runs it.</summary>
@@ -166,7 +170,7 @@ namespace SolidWorksAIAddin
 
         private async Task<Dictionary<string, object>> ChatAsync()
         {
-            var messages = new List<object> { Obj("role", "system", "content", GeminiChatClient.SystemInstruction) };
+            var messages = new List<object> { Obj("role", "system", "content", GeminiChatClient.ComposeSystemInstruction(MemoryContext)) };
             messages.AddRange(_messages);
             var body = Obj("model", _model, "messages", messages, "tools", Tools());
             return await PostJsonAsync(_baseUrl + "/chat/completions", body).ConfigureAwait(true);
@@ -246,7 +250,7 @@ namespace SolidWorksAIAddin
         private async Task<Dictionary<string, object>> ResponsesAsync()
         {
             var body = Obj("model", _model,
-                "instructions", GeminiChatClient.SystemInstruction,
+                "instructions", GeminiChatClient.ComposeSystemInstruction(MemoryContext),
                 "input", _items,
                 "tools", ResponsesTools());
             return await PostJsonAsync(_baseUrl + "/responses", body).ConfigureAwait(true);
@@ -282,6 +286,8 @@ namespace SolidWorksAIAddin
             return result;
         }
 
+        /// <summary>Tool-call arguments arrive as a JSON string (some local
+        /// servers send an object instead) - accept both, never crash.</summary>
         /// <summary>Tool-call arguments arrive as a JSON string (some local
         /// servers send an object instead) - accept both, never crash.</summary>
         private Dictionary<string, object> ParseArguments(Dictionary<string, object> fn)

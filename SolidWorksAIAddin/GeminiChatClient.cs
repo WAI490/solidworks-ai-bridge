@@ -61,6 +61,22 @@ namespace SolidWorksAIAddin
 
         public void ClearHistory() => _contents.Clear();
 
+        /// <summary>The pane's work journal (PaneMemory), injected into the
+        /// system instruction of every request so a fresh session still
+        /// knows the previous works and fixes. Set by the pane; composed
+        /// per request, so journal updates apply without rebuilding the
+        /// client.</summary>
+        public string MemoryContext { get; set; } = "";
+
+        internal static string ComposeSystemInstruction(string memory)
+        {
+            return string.IsNullOrWhiteSpace(memory)
+                ? SystemInstruction
+                : SystemInstruction +
+                  "\n\n[Memory - journal of previous work in this project, newest last. " +
+                  "Use it to continue earlier works and fixes instead of starting over.]\n" + memory;
+        }
+
         /// <summary>One stateless text completion: NO tools, NO shared
         /// history - the pane's planner uses it to draft an execution plan
         /// that the user reviews before the normal tool loop runs it.</summary>
@@ -171,7 +187,7 @@ namespace SolidWorksAIAddin
         private async Task<Dictionary<string, object>> GenerateContentAsync()
         {
             var body = Obj(
-                "systemInstruction", Obj("parts", new List<object> { Obj("text", SystemInstruction) }),
+                "systemInstruction", Obj("parts", new List<object> { Obj("text", ComposeSystemInstruction(MemoryContext)) }),
                 "contents", _contents,
                 "tools", new List<object> { Obj("functionDeclarations", BuildFunctionDeclarations()) });
 

@@ -24,28 +24,23 @@ namespace SolidWorksAIAddin
     /// SWAI_GEMINI_MODEL, SWAI_OPENAI_MODEL) - never in code or files.
     /// UI text is English on purpose (the user's standing preference for tooling).
     ///
-    /// Visual design (2026-11-20): tokens from the ui-ux-pro-max design
-    /// system ("Professional navy + blue CTA", adapted - see the project's
-    /// design-system/solidworks-ai-chat/MASTER.md): Segoe UI throughout, a
-    /// navy title band, slate group headers, white card surfaces, semantic
-    /// muted/destructive colors, and the blue primary Send button.
+    /// Layout: a bordered connection section, a stretching conversation,
+    /// and a separate multiline composer. Native table layouts size the
+    /// controls at different pane widths; Segoe UI and a restrained blue /
+    /// slate palette keep the pane consistent with a CAD workspace.
     /// </summary>
     public class ChatPaneControl : UserControl
     {
-        // Design tokens (ui-ux-pro-max "Professional navy + blue CTA",
-        // adapted to sit natively in SolidWorks' light task pane - see
-        // design-system/solidworks-ai-chat/MASTER.md in the project repo).
-        private static readonly Color PaneBack = Color.FromArgb(248, 250, 252);   // #F8FAFC
-        private static readonly Color TitleBack = Color.FromArgb(15, 23, 42);     // #0F172A navy band
-        private static readonly Color TitleText = Color.FromArgb(248, 250, 252);  // #F8FAFC
-        private static readonly Color GroupBack = Color.FromArgb(232, 236, 241);  // #E8ECF1
-        private static readonly Color GroupText = Color.FromArgb(15, 23, 42);     // #0F172A
+        // Shared appearance; spacing uses an 8 / 12 / 16 pixel rhythm at 96 DPI.
+        private static readonly Color PaneBack = Color.FromArgb(245, 247, 250);  // #F5F7FA
+        private static readonly Color GroupBack = Color.FromArgb(232, 238, 244); // #E8EEF4
+        private static readonly Color GroupText = Color.FromArgb(30, 41, 59);   // #1E293B
         private static readonly Color Accent = Color.FromArgb(3, 105, 161);       // #0369A1
         private static readonly Color AccentHover = Color.FromArgb(7, 89, 133);   // #075985
         private static readonly Color AccentBorder = Color.FromArgb(12, 74, 110); // #0C4A6E
-        private static readonly Color BtnBack = Color.White;                      // card
-        private static readonly Color BtnHover = Color.FromArgb(232, 236, 241);   // #E8ECF1
-        private static readonly Color BtnBorder = Color.FromArgb(203, 213, 225);  // #CBD5E1
+        private static readonly Color BtnBack = Color.White;
+        private static readonly Color BtnHover = Color.FromArgb(232, 238, 244);  // #E8EEF4
+        private static readonly Color BtnBorder = Color.FromArgb(203, 213, 225); // #CBD5E1
         private static readonly Color UserBlue = Color.FromArgb(3, 105, 161);      // = Accent
         private static readonly Color MutedText = Color.FromArgb(71, 85, 105);    // #475569
         private static readonly Color Destructive = Color.FromArgb(220, 38, 38);  // #DC2626
@@ -55,10 +50,10 @@ namespace SolidWorksAIAddin
 
         private static readonly Font UiFont = new Font("Segoe UI", 9f);
         private static readonly Font BoldFont = new Font("Segoe UI", 9f, FontStyle.Bold);
-        private static readonly Font GroupFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-        private static readonly Font TitleFont = new Font("Segoe UI", 10f, FontStyle.Bold);
+        private static readonly Font GroupFont = BoldFont;
+        private static readonly Font TitleFont = new Font("Segoe UI", 11f, FontStyle.Bold);
         private static readonly Font ChatFont = new Font("Segoe UI", 9.5f);
-        private static readonly Font HintFont = new Font("Segoe UI", 8f);
+        private static readonly Font HintFont = new Font("Segoe UI", 8.5f);
 
         private ISldWorks _sw;
         private MainThreadDispatcher _dispatcher;
@@ -68,6 +63,8 @@ namespace SolidWorksAIAddin
         private string _geminiBuiltFor; // "key|model" the live Gemini client was built with
         private string _openAiBuiltFor; // "key|base|model|api" for the OpenAI client
         private bool _busy;
+        private string _memoryTail = ""; // PaneMemory journal tail, injected into the clients
+        private System.Collections.Generic.List<string> _traceCollector; // tool outcomes of the send in flight
 
         // Per-provider settings; the boxes always show the active provider's.
         private string _shownProvider = "gemini";
@@ -77,6 +74,10 @@ namespace SolidWorksAIAddin
         private string _openAiApi = "chat"; // "chat" (Chat Completions) or "responses" (Responses API)
 
         private TableLayoutPanel _root;
+        private TableLayoutPanel _connectionRows;
+        private Label[] _settingsLabels;
+        private Control[] _settingsEditors;
+        private int _connectionLayout = -1;
         private Label _modelLabel;
         private ComboBox _providerBox;
         private TextBox _keyBox;
@@ -122,6 +123,10 @@ namespace SolidWorksAIAddin
 
             AppendLine("Type a request and press Send (Enter). Example: \"Build a plate 100x80x8 mm, then report its volume.\"",
                 MutedText, false);
+            _memoryTail = PaneMemory.LoadTail();
+            if (_memoryTail.Length > 0)
+                AppendLine("Memory loaded: previous works and fixes are in my context (journal: " + PaneMemory.DisplayPath + ").",
+                    MutedText, false);
             RefreshStatus();
         }
 
@@ -135,6 +140,11 @@ namespace SolidWorksAIAddin
                 Font = UiFont,
                 FlatStyle = FlatStyle.Flat,
                 UseVisualStyleBackColor = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(64, 32),
+                Padding = new Padding(12, 4, 12, 4),
+                Margin = new Padding(0),
             };
             if (primary)
             {
@@ -148,7 +158,7 @@ namespace SolidWorksAIAddin
             else
             {
                 b.BackColor = BtnBack;
-                b.ForeColor = Color.Black;
+                b.ForeColor = GroupText;
                 b.FlatAppearance.BorderColor = BtnBorder;
                 b.FlatAppearance.MouseOverBackColor = BtnHover;
                 b.FlatAppearance.MouseDownBackColor = GroupBack;
@@ -160,10 +170,10 @@ namespace SolidWorksAIAddin
         {
             return new Label
             {
-                Text = "  \u25BE  " + text, // small down-triangle, like a rollout header
-                Dock = DockStyle.Top,
-                Height = 20,
-                BackColor = GroupBack,
+                Text = text,
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0),
                 ForeColor = GroupText,
                 Font = GroupFont,
                 TextAlign = ContentAlignment.MiddleLeft,
@@ -172,67 +182,154 @@ namespace SolidWorksAIAddin
 
         private void BuildUi()
         {
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Dock = DockStyle.Fill;
-            MinimumSize = new Size(280, 400);
+            MinimumSize = new Size(240, 0);
             Size = new Size(330, 640);
             BackColor = PaneBack;
             Font = UiFont;
+            ForeColor = GroupText;
 
             _root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
+                AutoScroll = true,
                 ColumnCount = 1,
-                RowCount = 3,
+                RowCount = 4,
                 Margin = new Padding(0),
-                Padding = new Padding(0),
+                Padding = new Padding(12),
                 BackColor = PaneBack,
             };
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 172));
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(_root);
 
             _root.Controls.Add(BuildTopSection(), 0, 0);
             _root.Controls.Add(BuildChatSection(), 0, 1);
             _root.Controls.Add(BuildInputSection(), 0, 2);
+            _root.Controls.Add(BuildStatusSection(), 0, 3);
+            ResumeLayout(true);
         }
 
         private Panel BuildTopSection()
         {
-            var top = new Panel { Dock = DockStyle.Fill, BackColor = PaneBack };
+            var top = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                Margin = new Padding(0, 0, 0, 12),
+                BackColor = PaneBack,
+            };
+            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            top.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            top.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var title = new Label
+            {
+                Text = "SolidWorks AI Chat",
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Font = TitleFont,
+                ForeColor = GroupText,
+                Margin = new Padding(0, 0, 0, 12),
+            };
+            top.Controls.Add(title, 0, 0);
 
-            // Rows area first (Dock Fill), then the docked-top bars stack above it.
-            var rows = new Panel { Dock = DockStyle.Fill, BackColor = PaneBack };
-            var providerLabel = new Label { Text = "Provider:", Location = new Point(6, 9), Size = new Size(66, 18), AutoSize = true };
+            // The outer panel supplies a subtle one-pixel border. All field
+            // positions inside it come from table layout, not coordinates.
+            var border = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(1),
+                Margin = new Padding(0),
+                BackColor = BtnBorder,
+            };
+            var settings = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                Padding = new Padding(12),
+                Margin = new Padding(0),
+                BackColor = Color.White,
+            };
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var heading = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0, 0, 0, 12),
+            };
+            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            heading.Controls.Add(GroupHeader("Connection"), 0, 0);
+            _saveBtn = FlatButton("Save", false);
+            _saveBtn.MinimumSize = new Size(56, 28);
+            _saveBtn.Padding = new Padding(8, 2, 8, 2);
+            _saveBtn.Click += OnSaveKey;
+            heading.Controls.Add(_saveBtn, 1, 0);
+            settings.Controls.Add(heading, 0, 0);
+
+            _connectionRows = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 5,
+                Margin = new Padding(0),
+            };
+            _connectionRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            _connectionRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int i = 0; i < 5; i++)
+                _connectionRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var providerLabel = SettingsLabel("Provider:");
             _providerBox = new ComboBox
             {
-                Location = new Point(84, 6),
-                Size = new Size(170, 21),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0, 0, 0, 8),
                 DropDownStyle = ComboBoxStyle.DropDownList,
+                IntegralHeight = false,
+                DropDownWidth = 200,
                 Font = UiFont,
             };
             _providerBox.Items.AddRange(new object[] { "Gemini", "OpenAI-compatible" });
             // No SelectedIndex here and no event hookup: Initialize attaches
             // the handler and picks the saved provider (avoids the handler
             // firing mid-construction, before the other boxes exist).
-            _saveBtn = FlatButton("Save", false);
-            _saveBtn.Size = new Size(56, 23);
-            _saveBtn.Click += OnSaveKey;
-            var keyLabel = new Label { Text = "API Key:", Location = new Point(6, 35), Size = new Size(66, 18), AutoSize = true };
+            var keyLabel = SettingsLabel("API Key:");
             _keyBox = new TextBox
             {
-                Location = new Point(84, 32),
-                Size = new Size(140, 21),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0),
                 UseSystemPasswordChar = true,
                 BorderStyle = BorderStyle.FixedSingle,
                 Font = UiFont,
             };
-            _baseUrlLabel = new Label { Text = "Base URL:", Location = new Point(6, 61), Size = new Size(66, 18), AutoSize = true, Visible = false };
+            _baseUrlLabel = SettingsLabel("Base URL:");
+            _baseUrlLabel.Visible = false;
             _baseUrlBox = new ComboBox
             {
-                Location = new Point(84, 58),
-                Size = new Size(170, 21),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0, 0, 0, 8),
                 DropDownStyle = ComboBoxStyle.DropDown, // editable: presets or a typed URL
+                DropDownWidth = 320,
                 Font = UiFont,
                 Visible = false,
             };
@@ -246,94 +343,170 @@ namespace SolidWorksAIAddin
             });
             _baseUrlBox.Text = "http://localhost:11434/v1";
             _keyToggle = FlatButton("Show", false);
-            _keyToggle.Size = new Size(56, 23);
-            _keyToggle.Location = new Point(240, 31);
+            _keyToggle.MinimumSize = new Size(48, 24);
+            _keyToggle.Padding = new Padding(8, 0, 8, 0);
+            _keyToggle.Margin = new Padding(8, 0, 0, 0);
             _keyToggle.Click += (s2, e2) =>
             {
                 _keyBox.UseSystemPasswordChar = !_keyBox.UseSystemPasswordChar;
                 _keyToggle.Text = _keyBox.UseSystemPasswordChar ? "Show" : "Hide";
             };
-            _apiLabel = new Label { Text = "API:", Location = new Point(6, 87), Size = new Size(66, 18), AutoSize = true, Visible = false };
+            _apiLabel = SettingsLabel("API:");
+            _apiLabel.Visible = false;
             _apiBox = new ComboBox
             {
-                Location = new Point(84, 84),
-                Size = new Size(170, 21),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0, 0, 0, 8),
                 DropDownStyle = ComboBoxStyle.DropDownList,
+                DropDownWidth = 200,
                 Font = UiFont,
                 Visible = false,
             };
             _apiBox.Items.AddRange(new object[] { "Chat Completions", "Responses" });
             _apiBox.SelectedIndex = 0;
-            _modelLabel = new Label { Text = "Model:", Location = new Point(6, 61), Size = new Size(66, 18), AutoSize = true };
+            _modelLabel = SettingsLabel("Model:");
+            _modelLabel.Margin = new Padding(0, 0, 12, 0);
             _modelBox = new TextBox
             {
-                Location = new Point(84, 58),
-                Size = new Size(170, 21),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(0),
                 Text = "gemini-2.5-flash",
                 BorderStyle = BorderStyle.FixedSingle,
                 Font = UiFont,
             };
-            _statusDot = new Label
+            var keyRow = new TableLayoutPanel
             {
-                Text = "\u25CF", // filled circle
-                Location = new Point(6, 85),
-                Size = new Size(14, 14),
-                ForeColor = DotIdle,
-                Font = UiFont,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0, 0, 0, 8),
             };
-            _status = new Label
+            keyRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            keyRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            keyRow.Controls.Add(_keyBox, 0, 0);
+            keyRow.Controls.Add(_keyToggle, 1, 0);
+            _connectionRows.Controls.Add(providerLabel, 0, 0);
+            _connectionRows.Controls.Add(_providerBox, 1, 0);
+            _connectionRows.Controls.Add(keyLabel, 0, 1);
+            _connectionRows.Controls.Add(keyRow, 1, 1);
+            _connectionRows.Controls.Add(_baseUrlLabel, 0, 2);
+            _connectionRows.Controls.Add(_baseUrlBox, 1, 2);
+            _connectionRows.Controls.Add(_apiLabel, 0, 3);
+            _connectionRows.Controls.Add(_apiBox, 1, 3);
+            _connectionRows.Controls.Add(_modelLabel, 0, 4);
+            _connectionRows.Controls.Add(_modelBox, 1, 4);
+            _settingsLabels = new[] { providerLabel, keyLabel, _baseUrlLabel, _apiLabel, _modelLabel };
+            _settingsEditors = new Control[] { _providerBox, keyRow, _baseUrlBox, _apiBox, _modelBox };
+            _connectionRows.SizeChanged += (s, e) => LayoutTopRows(_shownProvider == "openai");
+            settings.Controls.Add(_connectionRows, 0, 1);
+            border.Controls.Add(settings);
+            top.Controls.Add(border, 0, 1);
+            return top;
+        }
+
+        private static Label SettingsLabel(string text)
+        {
+            return new Label
             {
-                Location = new Point(22, 84),
-                Size = new Size(300, 26),
+                Text = text,
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Font = UiFont,
                 ForeColor = MutedText,
-                Font = UiFont,
+                Margin = new Padding(0, 0, 12, 8),
             };
-            rows.Controls.AddRange(new Control[]
-                { providerLabel, _providerBox, _saveBtn, keyLabel, _keyBox, _keyToggle,
-                  _baseUrlLabel, _baseUrlBox, _apiLabel, _apiBox,
-                  _modelLabel, _modelBox, _statusDot, _status });
-            rows.Resize += (s, e) =>
-            {
-                int full = rows.ClientSize.Width;
-                if (full < 200) return;
-                int w = Math.Min(full, 640); // a very wide pane should not stretch the form endlessly
-                _saveBtn.Location = new Point(w - 62, 5);
-                _providerBox.Width = Math.Max(60, w - 84 - 68);
-                _keyToggle.Location = new Point(w - 62, 31);
-                _keyBox.Width = Math.Max(60, w - 84 - 68);
-                _baseUrlBox.Width = Math.Max(60, w - 84 - 6);
-                _apiBox.Width = Math.Min(240, Math.Max(60, w - 84 - 6));
-                _modelBox.Width = Math.Max(60, w - 84 - 6);
-                _status.Width = w - 26;
-            };
-            top.Controls.Add(rows);
+        }
 
-            top.Controls.Add(GroupHeader("Connection"));
-
-            var strip = new Panel { Dock = DockStyle.Top, Height = 2, BackColor = Accent };
-            top.Controls.Add(strip);
-
-            var titleBand = new Panel { Dock = DockStyle.Top, Height = 28, BackColor = TitleBack };
-            var logo = new Label
+        /// <summary>Use aligned columns normally and stacked, full-width
+        /// editors in a narrow pane. Hidden provider rows consume no space.</summary>
+        private void LayoutTopRows(bool openAi)
+        {
+            if (_settingsEditors == null || _connectionRows.ClientSize.Width == 0) return;
+            int gap = Math.Max(1, (int)Math.Round(8 * DeviceDpi / 96f));
+            int labelGap = Math.Max(1, (int)Math.Round(12 * DeviceDpi / 96f));
+            int labelWidth = 0;
+            foreach (var label in _settingsLabels)
+                labelWidth = Math.Max(labelWidth, label.PreferredWidth);
+            int editorWidth = Math.Max(
+                TextRenderer.MeasureText("OpenAI-compatible", _providerBox.Font).Width,
+                TextRenderer.MeasureText("Chat Completions", _apiBox.Font).Width)
+                + SystemInformation.VerticalScrollBarWidth + labelGap;
+            bool stacked = _connectionRows.ClientSize.Width < labelWidth + labelGap + editorWidth;
+            // Include DPI in the key so spacing updates on a monitor change.
+            int layout = DeviceDpi * 4 + (stacked ? 1 : 0) + (openAi ? 2 : 0);
+            if (_connectionLayout == layout) return;
+            _connectionLayout = layout;
+            _connectionRows.SuspendLayout();
+            try
             {
-                Text = "AI",
-                Location = new Point(6, 3),
-                Size = new Size(22, 22),
-                BackColor = Accent,
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
-                TextAlign = ContentAlignment.MiddleCenter,
-            };
-            var title = new Label
+                // Temporarily allow both shapes while relocating the existing
+                // controls; no controls or provider state are recreated.
+                _connectionRows.ColumnCount = 2;
+                _connectionRows.RowCount = 10;
+                _connectionRows.ColumnStyles.Clear();
+                _connectionRows.RowStyles.Clear();
+                if (!stacked)
+                    _connectionRows.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                _connectionRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                for (int i = 0; i < _settingsLabels.Length; i++)
+                {
+                    int labelRow = stacked ? i * 2 : i;
+                    int editorRow = stacked ? labelRow + 1 : i;
+                    _connectionRows.SetCellPosition(_settingsLabels[i], new TableLayoutPanelCellPosition(0, labelRow));
+                    _connectionRows.SetCellPosition(_settingsEditors[i], new TableLayoutPanelCellPosition(stacked ? 0 : 1, editorRow));
+                    int after = i == _settingsLabels.Length - 1 ? 0 : gap;
+                    _settingsLabels[i].Margin = stacked
+                        ? new Padding(0, 0, 0, gap)
+                        : new Padding(0, 0, labelGap, after);
+                    _settingsEditors[i].Margin = new Padding(0, 0, 0, after);
+                    bool hidden = !openAi && (i == 2 || i == 3);
+                    _connectionRows.RowStyles.Add(new RowStyle(hidden ? SizeType.Absolute : SizeType.AutoSize, 0));
+                    if (stacked)
+                        _connectionRows.RowStyles.Add(new RowStyle(hidden ? SizeType.Absolute : SizeType.AutoSize, 0));
+                }
+                _connectionRows.ColumnCount = stacked ? 1 : 2;
+                _connectionRows.RowCount = stacked ? 10 : 5;
+            }
+            finally
             {
-                Text = "SolidWorks AI Chat",
-                Location = new Point(34, 4),
-                Size = new Size(220, 20),
-                ForeColor = TitleText,
-                Font = TitleFont,
+                _connectionRows.ResumeLayout(true);
+            }
+        }
+
+        private Panel BuildChatSection()
+        {
+            var panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                MinimumSize = new Size(0, 128),
+                Margin = new Padding(0, 0, 0, 12),
+                BackColor = PaneBack,
             };
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var heading = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0, 0, 0, 8),
+            };
+            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            heading.Controls.Add(GroupHeader("Conversation"), 0, 0);
             _clearBtn = FlatButton("Clear", false);
-            _clearBtn.Size = new Size(52, 22);
+            _clearBtn.MinimumSize = new Size(56, 28);
+            _clearBtn.Padding = new Padding(8, 2, 8, 2);
+            _clearBtn.BackColor = PaneBack;
+            _clearBtn.ForeColor = MutedText;
+            _clearBtn.FlatAppearance.BorderSize = 0;
             _clearBtn.Click += (s, e) =>
             {
                 _history.Clear();
@@ -341,38 +514,22 @@ namespace SolidWorksAIAddin
                 _openAiClient?.ClearHistory();
                 SetStatus("Chat cleared.");
             };
-            titleBand.Controls.AddRange(new Control[] { logo, title, _clearBtn });
-            titleBand.Resize += (s, e) =>
+            heading.Controls.Add(_clearBtn, 1, 0);
+            panel.Controls.Add(heading, 0, 0);
+
+            var border = new Panel
             {
-                int w = titleBand.ClientSize.Width;
-                if (w < 200) return;
-                _clearBtn.Location = new Point(w - 58, 3);
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                Padding = new Padding(1),
+                BackColor = BtnBorder,
             };
-            top.Controls.Add(titleBand);
-            LayoutTopRows(false);
-            return top;
-        }
-
-        /// <summary>Positions the Model/Status rows and sizes the whole top
-        /// section for the visible rows: in Gemini mode the Base URL / API
-        /// rows are hidden, so Model and Status move up and the section
-        /// shrinks instead of leaving the status text pressed against the
-        /// Conversation header.</summary>
-        private void LayoutTopRows(bool openAi)
-        {
-            int modelY = openAi ? 110 : 58;
-            int statusY = modelY + 26;
-            if (_modelLabel != null) _modelLabel.Location = new Point(6, modelY + 3);
-            if (_modelBox != null) _modelBox.Location = new Point(84, modelY);
-            if (_statusDot != null) _statusDot.Location = new Point(6, statusY + 1);
-            if (_status != null) _status.Location = new Point(22, statusY);
-            if (_root != null && _root.RowStyles.Count > 0)
-                _root.RowStyles[0].Height = 50 + statusY + 26 + 8;
-        }
-
-        private Panel BuildChatSection()
-        {
-            var panel = new Panel { Dock = DockStyle.Fill, BackColor = PaneBack };
+            var surface = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(8),
+                BackColor = Color.White,
+            };
             _history = new RichTextBox
             {
                 Dock = DockStyle.Fill,
@@ -380,58 +537,129 @@ namespace SolidWorksAIAddin
                 BackColor = Color.White,
                 Font = ChatFont,
                 DetectUrls = false,
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
             };
-            panel.Controls.Add(_history);
-            panel.Controls.Add(GroupHeader("Conversation"));
+            surface.Controls.Add(_history);
+            border.Controls.Add(surface);
+            panel.Controls.Add(border, 0, 1);
             return panel;
         }
 
         private Panel BuildInputSection()
         {
-            var panel = new Panel { Dock = DockStyle.Fill, BackColor = PaneBack };
-            var inputRow = new TableLayoutPanel
+            var panel = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 46,
-                ColumnCount = 3,
-                RowCount = 1,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3,
                 Margin = new Padding(0),
-                Padding = new Padding(4, 4, 4, 0),
                 BackColor = PaneBack,
             };
-            inputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            inputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-            inputRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var border = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, 8),
+                Padding = new Padding(1),
+                BackColor = BtnBorder,
+            };
+            var surface = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(8),
+                BackColor = Color.White,
+            };
             _input = new TextBox
             {
                 Multiline = true,
                 Dock = DockStyle.Fill,
                 Font = ChatFont,
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
+                ScrollBars = ScrollBars.Vertical,
             };
             _input.KeyDown += OnInputKeyDown;
+            surface.Controls.Add(_input);
+            border.Controls.Add(surface);
+            panel.Controls.Add(border, 0, 0);
+            var actions = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 3,
+                RowCount = 1,
+                Margin = new Padding(0),
+            };
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             _planBtn = FlatButton("Plan", false);
-            _planBtn.Dock = DockStyle.Fill;
-            _planBtn.Margin = new Padding(4, 0, 0, 0);
+            _planBtn.Margin = new Padding(0, 0, 8, 0);
             _planBtn.Click += async (s, e) => await PlanCurrentAsync();
             _sendBtn = FlatButton("Send", true);
-            _sendBtn.Dock = DockStyle.Fill;
-            _sendBtn.Margin = new Padding(4, 0, 0, 0);
+            _sendBtn.MinimumSize = new Size(96, 32);
             _sendBtn.Click += async (s, e) => await SendCurrentAsync();
-            inputRow.Controls.Add(_input, 0, 0);
-            inputRow.Controls.Add(_planBtn, 1, 0);
-            inputRow.Controls.Add(_sendBtn, 2, 0);
-            panel.Controls.Add(inputRow);
+            actions.Controls.Add(_planBtn, 1, 0);
+            actions.Controls.Add(_sendBtn, 2, 0);
+            panel.Controls.Add(actions, 0, 1);
             var hint = new Label
             {
                 Text = "Enter to send  ·  Shift+Enter for a new line  ·  Plan = draft steps first",
-                Location = new Point(6, 50),
-                Size = new Size(280, 14),
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0, 8, 0, 0),
                 ForeColor = MutedText,
                 Font = HintFont,
             };
-            panel.Controls.Add(hint);
+            // Constrain wrapping to the actual cell width, including at high
+            // DPI, instead of clipping a long hint in a fixed-height label.
+            panel.SizeChanged += (s, e) =>
+                hint.MaximumSize = new Size(Math.Max(1, panel.ClientSize.Width), 0);
+            panel.Controls.Add(hint, 0, 2);
+            return panel;
+        }
+
+        private Panel BuildStatusSection()
+        {
+            var panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0, 12, 0, 0),
+                BackColor = PaneBack,
+            };
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            _statusDot = new Label
+            {
+                Text = "\u25CF",
+                AutoSize = true,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                Margin = new Padding(0, 0, 8, 0),
+                ForeColor = DotIdle,
+                Font = HintFont,
+            };
+            _status = new Label
+            {
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0),
+                ForeColor = MutedText,
+                Font = HintFont,
+            };
+            panel.SizeChanged += (s, e) =>
+                _status.MaximumSize = new Size(Math.Max(1, panel.ClientSize.Width
+                    - _statusDot.PreferredWidth - _statusDot.Margin.Horizontal), 0);
+            panel.Controls.Add(_statusDot, 0, 0);
+            panel.Controls.Add(_status, 1, 0);
             return panel;
         }
 
@@ -553,6 +781,8 @@ namespace SolidWorksAIAddin
             EnsureActiveClient();
             AppendLine("You: " + text, UserBlue, false);
             _input.Clear();
+            _traceCollector = new System.Collections.Generic.List<string>();
+            string journalResult = null;
             _busy = true;
             _sendBtn.Enabled = false;
             _sendBtn.Text = "Sending...";
@@ -562,15 +792,29 @@ namespace SolidWorksAIAddin
                 string reply = openAi ? await _openAiClient.SendAsync(text)
                                       : await _geminiClient.SendAsync(text);
                 AppendLine("AI: " + reply, Color.Black, false);
+                journalResult = reply;
                 SetStatus("Ready.");
             }
             catch (Exception ex)
             {
                 AppendLine("Error: " + ex.Message, Destructive, false);
+                journalResult = "Error: " + ex.Message;
                 SetStatus("Error - see above.");
             }
             finally
             {
+                if (journalResult != null)
+                {
+                    string entry = "Request: " + Truncate(text, 300) + "\n"
+                        + (_traceCollector != null && _traceCollector.Count > 0
+                            ? "Tools: " + string.Join("; ", _traceCollector.ToArray()) + "\n" : "")
+                        + "Result: " + Truncate(journalResult, 500);
+                    PaneMemory.Append(entry);
+                    _memoryTail = PaneMemory.LoadTail();
+                    if (_geminiClient != null) _geminiClient.MemoryContext = _memoryTail;
+                    if (_openAiClient != null) _openAiClient.MemoryContext = _memoryTail;
+                }
+                _traceCollector = null;
                 _busy = false;
                 _sendBtn.Enabled = true;
                 _sendBtn.Text = "Send";
@@ -614,7 +858,9 @@ namespace SolidWorksAIAddin
             SetStatus("Planning...");
             try
             {
-                string context = Planner.BuildContext(ExecuteTool);
+                string mem = PaneMemory.LoadTail(2000);
+                string context = (mem.Length > 0 ? "[Memory - previous work]\n" + mem + "\n" : "")
+                                 + Planner.BuildContext(ExecuteTool);
                 string userMsg = Planner.BuildUserMessage(text, context);
                 string plan = openAi
                     ? await _openAiClient.CompleteTextAsync(Planner.Instruction, userMsg)
@@ -642,6 +888,21 @@ namespace SolidWorksAIAddin
             }
         }
 
+        /// <summary>Tool trace: show it in the conversation and keep the
+        /// outcome lines ("tool: x -> ok / FAILED: ...") for the journal.</summary>
+        private void OnTrace(string trace)
+        {
+            AppendLine("  " + trace, MutedText, false);
+            if (_traceCollector != null && trace.Contains("->")) _traceCollector.Add(trace);
+        }
+
+        private static string Truncate(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            text = text.Replace("\r", " ").Replace("\n", " ");
+            return text.Length <= max ? text : text.Substring(0, max) + "...";
+        }
+
         private void EnsureActiveClient()
         {
             if (_shownProvider == "openai")
@@ -649,16 +910,16 @@ namespace SolidWorksAIAddin
                 string sig = _openAiKey + "|" + _openAiBase + "|" + _openAiModel + "|" + _openAiApi;
                 if (_openAiClient != null && _openAiBuiltFor == sig) return;
                 _openAiBuiltFor = sig;
-                _openAiClient = new OpenAiChatClient(_openAiKey, _openAiBase, _openAiModel, _openAiApi, ExecuteTool,
-                    trace => AppendLine("  " + trace, MutedText, false));
+                _openAiClient = new OpenAiChatClient(_openAiKey, _openAiBase, _openAiModel, _openAiApi, ExecuteTool, OnTrace);
+                _openAiClient.MemoryContext = _memoryTail;
             }
             else
             {
                 string sig = _geminiKey + "|" + _geminiModel;
                 if (_geminiClient != null && _geminiBuiltFor == sig) return;
                 _geminiBuiltFor = sig;
-                _geminiClient = new GeminiChatClient(_geminiKey, _geminiModel, ExecuteTool,
-                    trace => AppendLine("  " + trace, MutedText, false));
+                _geminiClient = new GeminiChatClient(_geminiKey, _geminiModel, ExecuteTool, OnTrace);
+                _geminiClient.MemoryContext = _memoryTail;
             }
         }
 
