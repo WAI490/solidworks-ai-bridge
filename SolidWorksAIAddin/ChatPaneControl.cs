@@ -53,6 +53,7 @@ namespace SolidWorksAIAddin
         private static readonly Font GroupFont = BoldFont;
         private static readonly Font TitleFont = new Font("Segoe UI", 11f, FontStyle.Bold);
         private static readonly Font ChatFont = new Font("Segoe UI", 9.5f);
+        private static readonly Font ChatBoldFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         private static readonly Font HintFont = new Font("Segoe UI", 8.5f);
 
         private ISldWorks _sw;
@@ -1065,7 +1066,7 @@ namespace SolidWorksAIAddin
                 // runs on the UI thread (dispatcher), so the dialog is modal
                 // to SolidWorks. The bridge/MCP path has no popup; it keeps
                 // the flag rule (refuse unless overwrite=true).
-                if ((action == "save_as" || action == "export_file")
+                if ((action == "save_as" || action == "export_file" || action == "make_drawing")
                     && args.ContainsKey("path") && args["path"] is string
                     && System.IO.File.Exists((string)args["path"]))
                 {
@@ -1096,7 +1097,7 @@ namespace SolidWorksAIAddin
             _history.SelectionStart = _history.TextLength;
             _history.SelectionLength = 0;
             _history.SelectionColor = color;
-            _history.SelectionFont = new Font(_history.Font, bold ? FontStyle.Bold : FontStyle.Regular);
+            _history.SelectionFont = bold ? ChatBoldFont : ChatFont;
             int start = _history.TextLength;
             _history.AppendText(text + "\r\n");
             // Give the new paragraph an explicit direction (Persian replies

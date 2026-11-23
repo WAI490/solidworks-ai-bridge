@@ -91,14 +91,14 @@ namespace SolidWorksAIAddin
             if (allNumbers) // flat [x1, y1, x2, y2, ...] form
             {
                 for (int i = 0; i + 1 < arr.Length; i += 2)
-                    list.Add(new[] { Convert.ToDouble(arr[i]), Convert.ToDouble(arr[i + 1]) });
+                    list.Add(new[] { Convert.ToDouble(arr[i], System.Globalization.CultureInfo.InvariantCulture), Convert.ToDouble(arr[i + 1], System.Globalization.CultureInfo.InvariantCulture) });
                 return list;
             }
             foreach (var ptObj in arr)
             {
                 var pt = UnwrapArray(ptObj) as object[];
                 if (pt == null || pt.Length < 2) continue;
-                list.Add(new[] { Convert.ToDouble(pt[0]), Convert.ToDouble(pt[1]) });
+                list.Add(new[] { Convert.ToDouble(pt[0], System.Globalization.CultureInfo.InvariantCulture), Convert.ToDouble(pt[1], System.Globalization.CultureInfo.InvariantCulture) });
             }
             return list;
         }
@@ -449,7 +449,7 @@ namespace SolidWorksAIAddin
             var heights = new List<double>();
             object hObj;
             foreach (var h in RawList(p.TryGetValue("heights", out hObj) ? hObj : null))
-                heights.Add(Convert.ToDouble(h));
+                heights.Add(Convert.ToDouble(h, System.Globalization.CultureInfo.InvariantCulture));
             if (heights.Count != profItems.Count)
                 throw new Exception("'heights' must have the same length as 'profiles'.");
             if (Math.Abs(heights[0]) > 1e-9)

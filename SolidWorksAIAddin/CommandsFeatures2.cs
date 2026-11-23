@@ -65,7 +65,7 @@ namespace SolidWorksAIAddin
         {
             var v = new List<double>();
             if (p.ContainsKey(key) && p[key] is IEnumerable)
-                foreach (object item in (IEnumerable)p[key]) v.Add(Convert.ToDouble(item));
+                foreach (object item in (IEnumerable)p[key]) v.Add(Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture));
             while (v.Count < 2) v.Add(0.0);
             return new[] { v[0], v[1] };
         }
@@ -78,7 +78,7 @@ namespace SolidWorksAIAddin
             foreach (object item in (IEnumerable)p[key])
             {
                 var c = new List<double>();
-                foreach (object v in (IEnumerable)item) c.Add(Convert.ToDouble(v));
+                foreach (object v in (IEnumerable)item) c.Add(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture));
                 if (c.Count >= 2)
                     pts.Add(new[] { c[0], c[1], c.Count >= 3 ? c[2] : 0.0 });
             }
@@ -96,11 +96,11 @@ namespace SolidWorksAIAddin
             {
                 int i = 0;
                 foreach (object o in (IEnumerable)v)
-                    if (i < count) r[i++] = Convert.ToDouble(o);
+                    if (i < count) r[i++] = Convert.ToDouble(o, System.Globalization.CultureInfo.InvariantCulture);
             }
             else
             {
-                double u = Convert.ToDouble(v);
+                double u = Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture);
                 for (int i = 0; i < count; i++) r[i] = u;
             }
             return r;
@@ -434,7 +434,7 @@ namespace SolidWorksAIAddin
         {
             var v = new List<double>();
             if (o is IEnumerable)
-                foreach (object item in (IEnumerable)o) v.Add(Convert.ToDouble(item));
+                foreach (object item in (IEnumerable)o) v.Add(Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture));
             if (v.Count < 2) throw new Exception("A point needs [x, y] in mm.");
             return new[] { v[0], v[1] };
         }

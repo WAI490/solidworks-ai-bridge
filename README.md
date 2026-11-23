@@ -12,7 +12,7 @@ SolidWorks install — everything runs locally.
 Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 [START_HERE_FA.md](START_HERE_FA.md)
 
-## Status — v1.5.3, running on the dev machine (GitHub release pending)
+## Status — v1.5.4, running on the dev machine (GitHub release pending)
 
 Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 (rev 34.3.2), Visual Studio 2026, Windows 11:

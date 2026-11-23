@@ -29,7 +29,7 @@ namespace SolidWorksAIAddin
         private readonly Action<string> _onToolTrace;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly List<object> _contents = new List<object>();
-        private static bool _tlsSet;
+        private static volatile bool _tlsSet;
 
         // internal: shared with OpenAiChatClient so both providers brief the
         // model identically and declare the exact same tools.
@@ -39,7 +39,7 @@ namespace SolidWorksAIAddin
             "tools. All dimensions are in millimetres. Build exactly what the user asks, " +
             "then verify with get_mass_properties when a volume can be checked, and report " +
             "the measured values. If a tool returns ok:false, do NOT retry it and do NOT " +
-            "work around it: report its exact error to the user and stop. save_as and export_file " +
+            "work around it: report its exact error to the user and stop. save_as, export_file and make_drawing " +
             "refuse to overwrite an existing file: pass overwrite=true ONLY when the user explicitly " +
             "asked to replace that file; if a save is refused because the file exists, report it and " +
             "ask - never retry with overwrite=true on your own. Keep final answers short " +
@@ -101,7 +101,10 @@ namespace SolidWorksAIAddin
                 using (var resp = await http.SendAsync(req).ConfigureAwait(true))
                 {
                     string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
-                    var parsed = _json.Deserialize<Dictionary<string, object>>(text);
+                    Dictionary<string, object> parsed;
+                    try { parsed = _json.Deserialize<Dictionary<string, object>>(text); }
+                    catch { throw new InvalidOperationException(
+                        "The provider returned a non-JSON response (HTTP " + (int)resp.StatusCode + ")."); }
                     if (!resp.IsSuccessStatusCode)
                         throw new InvalidOperationException(
                             ExtractErrorMessage(parsed) ?? ("HTTP " + (int)resp.StatusCode));
@@ -228,7 +231,10 @@ namespace SolidWorksAIAddin
                 using (var resp = await http.SendAsync(req).ConfigureAwait(true))
                 {
                     string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
-                    var parsed = _json.Deserialize<Dictionary<string, object>>(text);
+                    Dictionary<string, object> parsed;
+                    try { parsed = _json.Deserialize<Dictionary<string, object>>(text); }
+                    catch { throw new InvalidOperationException(
+                        "The provider returned a non-JSON response (HTTP " + (int)resp.StatusCode + ")."); }
                     if (!resp.IsSuccessStatusCode)
                     {
                         string msg = ExtractErrorMessage(parsed) ?? ("HTTP " + (int)resp.StatusCode);
@@ -515,8 +521,8 @@ namespace SolidWorksAIAddin
             list.Add(FnFull("swept_region", "What a component covers in a plane while a joint moves: step dimension through values, cut the component at axis = each of heights_mm at every step, and return the section loops of every step (assembly coordinates). Give heights inside the material, not on its faces.",
                 Obj("component", Str("", "Component name"), "dimension", Str("", "Mate dimension name"), "values", ArrNum("Values to step through"), "heights_mm", ArrNum("Heights to cut at"), "axis", Str("", "Cut axis: 'x', 'y' or 'z' (default 'z')")),
                 new[] { "component", "dimension", "values", "heights_mm" }));
-            list.Add(FnFull("make_drawing", "Make a 2D drawing of the current part and save it as PDF or editable .slddrw: front, top and right views in first-angle projection plus an isometric view, on A4 at the scale SolidWorks picks, with the model's own dimensions each shown once. The part must have been saved first.",
-                Obj("path", Str("", "Output path ending in .pdf or .slddrw")),
+            list.Add(FnFull("make_drawing", "Make a 2D drawing of the current part and save it as PDF or editable .slddrw: front, top and right views in first-angle projection plus an isometric view, on A4 at the scale SolidWorks picks, with the model's own dimensions each shown once. The part must have been saved first. Refuses to overwrite an existing file unless overwrite is true.",
+                Obj("path", Str("", "Output path ending in .pdf or .slddrw"), "overwrite", Bool("Set true ONLY when the user explicitly asked to replace/overwrite the existing file; otherwise omit it - the save will be refused and you must ask the user")),
                 new[] { "path" }));
             list.Add(FnFull("check_printability", "Check the current part for 3D printing, built along 'up' (default '+z'): overhanging faces (downward faces leaning more than overhang_deg from vertical need support; faces resting on the bed do not count), islands where the print starts in the air, bed contact area and total height. Face indexes follow the body's face order.",
                 Obj("up", Str("", "Build direction, e.g. '+z' (default)"), "overhang_deg", Num("", "Overhang limit in degrees (default 45)")),

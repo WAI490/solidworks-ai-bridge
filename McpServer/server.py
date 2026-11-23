@@ -1049,12 +1049,16 @@ def solidworks_swept_region(component: str, dimension: str, values: list,
 
 
 @mcp.tool()
-def solidworks_make_drawing(path: str) -> dict:
+def solidworks_make_drawing(path: str, overwrite: bool = False) -> dict:
     """Make a 2D drawing of the current part, saved as PDF or editable
     .slddrw: front, top and right views (first angle) plus an isometric
     view on A4, with the model's own dimensions each shown once. The part
-    must have been saved first."""
-    return _command("make_drawing", {"path": path})
+    must have been saved first. Refuses to overwrite an existing file
+    unless overwrite=true."""
+    blocked = _check_overwrite(path, overwrite)
+    if blocked:
+        return blocked
+    return _command("make_drawing", {"path": path, "overwrite": overwrite})
 
 
 @mcp.tool()

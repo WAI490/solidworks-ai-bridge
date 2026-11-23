@@ -40,7 +40,7 @@ namespace SolidWorksAIAddin
         private readonly List<object> _items = new List<object>();    // responses mode history
         private List<object> _tools;
         private List<object> _responsesTools;
-        private static bool _tlsSet;
+        private static volatile bool _tlsSet;
 
         public OpenAiChatClient(
             string apiKey,

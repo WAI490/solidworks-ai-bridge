@@ -1,6 +1,12 @@
 # Changelog
 
-## [1.5.3] - unreleased
+## [1.5.4] - unreleased
+
+- `make_drawing` now follows the same overwrite discipline as `save_as`/`export_file`: the bridge refuses to replace an existing PDF/.slddrw unless `overwrite=true`, the MCP wrapper and the pane declaration carry the flag, and the chat pane's confirmation popup covers it too. (Found by an external code review.)
+- The /ping version now derives from the assembly version instead of a hardcoded string (also from that review).
+- Small hardening from the same review: the chat history no longer allocates a new Font per line (cached regular/bold fonts); the one-time TLS setup flags are `volatile`; model-supplied numbers are parsed with InvariantCulture; the Gemini response paths report a clean error when a provider returns a non-JSON response.
+
+## [1.5.3] - 2026-11-23
 
 - Overwrite confirmation popup in the chat pane: when `save_as`/`export_file` targets an existing file, the user is asked first (Yes/No, default No) - even if the model passed `overwrite=true` on its own. Declining returns an error to the model, which (with stop-on-error) ends the turn; the file is left untouched. The bridge/MCP path is unchanged (no popup; the flag rule applies).
 - The add-in self-heals its load-at-startup flag on load: if the flag is absent for the current user (e.g. the elevated installer wrote it into a different admin account's hive), ConnectToSW sets it; an explicit user-set 0 is respected.

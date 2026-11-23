@@ -21,9 +21,9 @@ namespace SolidWorksAIAddin
         private readonly ISldWorks _sw;
         public Commands(ISldWorks sw) { _sw = sw; }
 
-        private static double Mm(object v) => Convert.ToDouble(v) / 1000.0;
+        private static double Mm(object v) => Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture) / 1000.0;
         private static double Get(Dictionary<string, object> p, string key, double def)
-            => p.ContainsKey(key) ? Convert.ToDouble(p[key]) : def;
+            => p.ContainsKey(key) ? Convert.ToDouble(p[key], System.Globalization.CultureInfo.InvariantCulture) : def;
         private static string GetS(Dictionary<string, object> p, string key, string def = "")
             => p.ContainsKey(key) ? Convert.ToString(p[key]) : def;
 

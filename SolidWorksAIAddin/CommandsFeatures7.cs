@@ -70,6 +70,8 @@ namespace SolidWorksAIAddin
             if (string.IsNullOrEmpty(template))
                 throw new Exception("No default drawing template is set in SolidWorks (Tools > Options > Default Templates).");
             string abs = Path.GetFullPath(path);
+            if (File.Exists(abs) && !GetBool(p, "overwrite", false))
+                throw new Exception("'" + abs + "' already exists. Call again with overwrite=true if replacing it is intended.");
             var drawing = (ModelDoc2)_sw.NewDocument(template, 6, 0.0, 0.0); // 6 = A4 (hjbaard-verified)
             if (drawing == null)
                 throw new Exception("SolidWorks could not start a drawing from the template '" + template + "'.");

@@ -100,7 +100,7 @@ namespace SolidWorksAIAddin
             foreach (object item in (IEnumerable)p[key])
             {
                 var xy = new List<double>();
-                foreach (object v in (IEnumerable)item) xy.Add(Convert.ToDouble(v));
+                foreach (object v in (IEnumerable)item) xy.Add(Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture));
                 if (xy.Count >= 2) pts.Add(new[] { xy[0], xy[1] });
             }
             return pts;
@@ -110,7 +110,7 @@ namespace SolidWorksAIAddin
         {
             var v = new List<double>();
             if (p.ContainsKey(key) && p[key] is IEnumerable)
-                foreach (object item in (IEnumerable)p[key]) v.Add(Convert.ToDouble(item));
+                foreach (object item in (IEnumerable)p[key]) v.Add(Convert.ToDouble(item, System.Globalization.CultureInfo.InvariantCulture));
             while (v.Count < 3) v.Add(0.0);
             return v.ToArray();
         }
