@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.3] - unreleased
+
+- Overwrite confirmation popup in the chat pane: when `save_as`/`export_file` targets an existing file, the user is asked first (Yes/No, default No) - even if the model passed `overwrite=true` on its own. Declining returns an error to the model, which (with stop-on-error) ends the turn; the file is left untouched. The bridge/MCP path is unchanged (no popup; the flag rule applies).
+- The add-in self-heals its load-at-startup flag on load: if the flag is absent for the current user (e.g. the elevated installer wrote it into a different admin account's hive), ConnectToSW sets it; an explicit user-set 0 is respected.
+- Registration now sets SolidWorks' per-user load-at-startup flag (`HKCU\Software\SolidWorks\AddInsStartup`): Register.bat writes it after RegAsm and the installer writes it via a [Registry] entry, so the add-in no longer needs re-enabling in Tools > Add-ins after every start (live-verified 2026-11-22).
+
 ## [1.5.2] - 2026-11-21
 
 Third static-review round (all findings verified against the source before fixing):

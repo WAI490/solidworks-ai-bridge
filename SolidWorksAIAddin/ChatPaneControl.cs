@@ -1056,7 +1056,33 @@ namespace SolidWorksAIAddin
             if (_paneGone)
                 return new Dictionary<string, object> { { "ok", false },
                     { "error", "The chat pane was closed; execution stopped." } };
-            Func<object> work = () => _commands.Execute(action, args ?? new Dictionary<string, object>());
+            if (args == null) args = new Dictionary<string, object>();
+            Func<object> work = () =>
+            {
+                // Overwrite confirmation (pane only): whenever save_as /
+                // export_file targets an existing file, the USER decides -
+                // even if the model passed overwrite=true on its own. This
+                // runs on the UI thread (dispatcher), so the dialog is modal
+                // to SolidWorks. The bridge/MCP path has no popup; it keeps
+                // the flag rule (refuse unless overwrite=true).
+                if ((action == "save_as" || action == "export_file")
+                    && args.ContainsKey("path") && args["path"] is string
+                    && System.IO.File.Exists((string)args["path"]))
+                {
+                    string target = (string)args["path"];
+                    var answer = MessageBox.Show(this,
+                        "The file already exists:\n" + target + "\n\nOverwrite it?",
+                        "SolidWorks AI Bridge - confirm overwrite",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2);
+                    if (answer != DialogResult.Yes)
+                        return new Dictionary<string, object> { { "ok", false },
+                            { "error", "The user declined to overwrite '" + target
+                                       + "'. The file was NOT replaced. Ask for a different file name." } };
+                    args["overwrite"] = true;
+                }
+                return _commands.Execute(action, args);
+            };
             object result = _dispatcher != null ? _dispatcher.Invoke(work) : work();
             return result as Dictionary<string, object>
                    ?? new Dictionary<string, object> { { "ok", false }, { "error", "Unexpected result type." } };

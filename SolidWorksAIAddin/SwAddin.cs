@@ -47,6 +47,23 @@ namespace SolidWorksAIAddin
 
         public bool ConnectToSW(object ThisSW, int Cookie)
         {
+            // Self-heal the per-user "load at startup" flag: the installer
+            // runs elevated (possibly under a different admin account), so
+            // its HKCU write can land in the wrong user's hive. If OUR
+            // value is absent for the current user, set it; an existing
+            // value is left alone, so an explicit 0 (the user unticked
+            // Start Up in Tools > Add-ins) is respected.
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(
+                           @"Software\SolidWorks\AddInsStartup"))
+                {
+                    if (key != null && key.GetValue("{5A8B3C2D-1E4F-4A6B-9C7D-2E3F4A5B6C7D}") == null)
+                        key.SetValue("{5A8B3C2D-1E4F-4A6B-9C7D-2E3F4A5B6C7D}", 1,
+                                     Microsoft.Win32.RegistryValueKind.DWord);
+                }
+            }
+            catch { /* best effort; never block loading */ }
             SwApp = (ISldWorks)ThisSW;
             _cookie = Cookie;
             // Exact name is "SetAddinCallbackInfo2" — "Addin" is one word with a
