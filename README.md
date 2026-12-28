@@ -12,10 +12,28 @@ SolidWorks install — everything runs locally.
 Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 [START_HERE_FA.md](START_HERE_FA.md)
 
-## Status — v1.5.4, running on the dev machine (GitHub release pending)
+## Install
 
-Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
-(rev 34.3.2), Visual Studio 2026, Windows 11:
+**Most users: use the Setup exe.** You do not need to build anything.
+
+1. Download `SolidWorksAIBridge-Setup-v1.5.4.exe` from the
+   [Releases page](https://github.com/WAI490/solidworks-ai-bridge/releases)
+   (v1.5.4 is the Latest release).
+2. Close SolidWorks, then run the Setup.
+3. Open SolidWorks → *Tools → Add-ins* → tick **SolidWorks AI Bridge**
+   (second column = load at startup).
+4. Open the *SolidWorks AI Chat* Task Pane tab, pick a provider, paste your
+   API key, press **Save**, and type a request.
+   Keys are stored only in user environment variables — never in this repo.
+
+Building from source is the secondary path, for developers — see
+[Build from source](#build-from-source) below.
+
+## Status — v1.5.4 (Latest release, 2026-11-23)
+
+The repository was made public on 2026-12-23. Developed and tested
+end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2** (rev 34.3.2),
+Visual Studio 2026, Windows 11:
 
 - Add-in self-test: 10 mm cube measured at exactly 1000 mm³.
 - Chat pane build: cylinder r25×h40 → measured 78539.816 mm³ (= π·25²·40).
@@ -88,6 +106,22 @@ Developed and tested end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2**
 The hjbaard tool port is complete: all 88 actions are implemented and
 verified live (see `PORT_PLAN_FA.md` for the per-batch acceptance records).
 
+## Known limitations
+
+- Sketches drawn by the tools are **not fully defined** (no constraint
+  solver pass); geometry is placed at exact coordinates instead.
+- Profile corner radii: convex corners only.
+- `extrude_sketch` with `up_to`: only `'next'` is supported.
+- On-face tools do not support dimensioning from edges (`from_edges`).
+- Assembly tools work on **top-level components only** (no sub-assemblies).
+- `make_drawing` exports **PDF only**.
+- Mesh tools (`slice_mesh`, `compare_with_mesh`) work on **STL only**.
+- `check_printability` reports overhangs and islands only.
+- Verified only on SOLIDWORKS 2026 SP3.2 on one machine; other versions
+  are untested. There is no automated test suite or CI yet — verification
+  is the live acceptance tests recorded in `PORT_PLAN_FA.md` and
+  `CHANGELOG.md`, plus the add-in self-test.
+
 ## Architecture
 
 ```
@@ -103,11 +137,12 @@ SolidWorksAIAddin (C#) — runs inside SolidWorks
      SolidWorks
 ```
 
-## Quick start
+## Build from source
 
-**Prerequisites:** Windows; SolidWorks (verified on 2026 SP3.2; the COM API
-surface used is stable across recent versions); Visual Studio 2022 or 2026
-with the *.NET desktop development* workload; Python 3.10+ for the MCP server.
+Only needed if you want to change the code. **Prerequisites:** Windows;
+SolidWorks (verified on 2026 SP3.2; the COM API surface used is stable
+across recent versions); Visual Studio 2022 or 2026 with the
+*.NET desktop development* workload; Python 3.10+ for the MCP server.
 
 1. **Build** — open `SolidWorksAIAddin/SolidWorksAIAddin.csproj`, set
    *Release / x64*, build. **Close SolidWorks first** — it locks the output
@@ -132,16 +167,22 @@ per-model per-day (switching the model in the pane switches the bucket).
 
 ## Security
 
-- The bridge listens on **localhost only**; nothing is exposed to the network.
+- By default the bridge listens on **localhost only**; nothing is exposed
+  to the network.
 - No API keys in code or project files — environment variables only.
-- The optional public-link mode exposes full control of your SolidWorks to
-  anyone holding the link. Read `McpServer/LINK_MODE_FA.md` before using it.
+- The optional public-link mode is the exception: it exposes full control
+  of your SolidWorks to anyone holding the link. Read
+  `McpServer/LINK_MODE_FA.md` before using it, share the link with nobody,
+  and close the tunnel as soon as you are done.
 
 ## Credits
 
-The ported modelling operations (batches 1–2B) were re-implemented in C# from
-[hjbaard/solidworks-mcp](https://github.com/hjbaard/solidworks-mcp) (MIT);
-techniques were also borrowed from soheil-mp's C# project (MIT).
+All 88 tool names and semantics were ported, batch by batch with live
+acceptance tests, from
+[hjbaard/solidworks-mcp](https://github.com/hjbaard/solidworks-mcp) (MIT)
+and re-implemented in C# for this add-in architecture — no Python code was
+copied. Techniques were also borrowed from soheil-mp's C# project (MIT)
+and MatteoBaisini's project (MIT).
 Full attribution: [NOTICE.md](NOTICE.md). Prior-art comparison:
 [COMPARISON_FA.md](COMPARISON_FA.md).
 

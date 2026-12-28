@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.5.4] - unreleased
+## [1.5.4] - 2026-11-23
 
 - `make_drawing` now follows the same overwrite discipline as `save_as`/`export_file`: the bridge refuses to replace an existing PDF/.slddrw unless `overwrite=true`, the MCP wrapper and the pane declaration carry the flag, and the chat pane's confirmation popup covers it too. (Found by an external code review.)
 - The /ping version now derives from the assembly version instead of a hardcoded string (also from that review).
@@ -24,7 +24,7 @@ Third static-review round (all findings verified against the source before fixin
 - Overwrite protection reached parity: the C# SaveAs (also behind export_file) refuses to replace an existing file unless `overwrite=true` is passed - previously only the MCP Python wrappers checked. The pane tool declarations document the new parameter.
 - Pane Provider box is now a preset list: Gemini (native) plus OpenAI, Anthropic (Claude), NVIDIA, OpenRouter, DeepSeek, Groq, Together, Mistral, xAI (Grok), Ollama (local) and a free-form Custom slot. Picking a preset fills its base URL and a suggested model; each preset remembers its own API key, model, base URL and API flavour (per-preset user env vars; legacy single-slot settings migrate automatically).
 - Overwrite discipline for the pane model: the `save_as`/`export_file` declarations and the shared system instruction now state that `overwrite=true` is only for when the user explicitly asked to replace the file; a refused save must be reported, never silently retried with the flag.
-- Docs: README status lines and this changelog now tell the same story as PROJECT_STATE (see its Current status).
+- Docs: README status lines and this changelog were harmonized.
 
 ## [1.5.1] - 2026-11-21
 
@@ -155,7 +155,8 @@ Third static-review round (all findings verified against the source before fixin
 
 ## [1.0.0] - 2026-11-20
 
-First public release. Everything below was built and **verified live** on
+First release. (The repository was made public later, on 2026-12-23.)
+Everything below was built and **verified live** on
 SOLIDWORKS Design Premium 2026 SP3.2 (revision 34.3.2).
 
 ### Add-in core

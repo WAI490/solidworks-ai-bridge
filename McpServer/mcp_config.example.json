@@ -1,1 +1,8 @@
-{"mcpServers":{"solidworks":{"args":["C:\\solidworks-ai-bridge\\McpServer\\server.py"],"command":"python"}}}
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "python",
+      "args": ["C:\\path\\to\\solidworks-ai-bridge\\McpServer\\server.py"]
+    }
+  }
+}
