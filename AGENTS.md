@@ -4,7 +4,7 @@ Instructions for any AI coding agent working on this project (OpenCode, Claude C
 
 ## What this project is
 
-Current version: **v1.5.4** (Latest GitHub release, 2026-11-23; repository made public 2026-12-23).
+Current version: **v1.6.0** (Latest GitHub release, 2026-12-29; repository made public 2026-12-23). v1.6.0 added automatic MCP registration in the installer (`installer/` is in the repo; build via `installer/build-installer.bat`, which packs the MCP server exe in an isolated venv pinned to mcp<2).
 
 A SolidWorks add-in (C#, .NET Framework 4.8, x64) that lets an LLM drive SolidWorks 2026 through its COM API: a localhost bridge (port 8765), a Python MCP server (`McpServer/server.py`), and an in-SolidWorks chat pane (Gemini / any OpenAI-compatible API, with provider presets, a Planner, and pane memory). All 88 modelling tools are implemented and live-verified on SOLIDWORKS 2026 SP3.2. Frame convention: parts are built on the Front Plane, centred on origin in X/Y, extruded towards +Z.
 
