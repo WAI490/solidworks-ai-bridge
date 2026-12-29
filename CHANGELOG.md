@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0] - 2026-12-29
+
+- New: **automatic MCP registration in the installer.** Setup detects the AI apps installed on the PC — Claude Desktop, ChatGPT desktop / Codex, Gemini CLI, Cursor, VS Code, including Microsoft Store (MSIX) installs — shows only the detected ones as checkboxes (pre-ticked), and registers the SolidWorks MCP server in each ticked app. Users drive SolidWorks from their own subscription; no API key and no Python needed.
+- The MCP server now ships as a standalone exe (`solidworks-mcp.exe`, PyInstaller onedir, dependency pinned to mcp 1.x in an isolated build venv), so end users need no Python install. Setup size grows to ~22 MB.
+- Registration is done by a small helper (`register-mcp.exe`) as the original (non-elevated) user: it backs up each config before editing, preserves unrelated entries, leaves malformed configs untouched, and creates the config when the app is installed but has none yet.
+- The add-in is enabled by default: the installer sets the per-user load-at-startup flag as the original user, so both the Active and Start Up ticks in Tools > Add-ins are on and the add-in loads every time SolidWorks opens.
+- Uninstall removes the MCP registration from every supported app (only our entry, only if it still points at this install) and asks the user to close SolidWorks and the AI apps first, so no locked files or stale entries remain. Install + build + uninstall verified live on Windows 11 / SOLIDWORKS 2026 SP3.2 with Claude Desktop (Store install); ChatGPT desktop registration included, not yet live-tested.
+
 ## [1.5.4] - 2026-11-23
 
 - `make_drawing` now follows the same overwrite discipline as `save_as`/`export_file`: the bridge refuses to replace an existing PDF/.slddrw unless `overwrite=true`, the MCP wrapper and the pane declaration carry the flag, and the chat pane's confirmation popup covers it too. (Found by an external code review.)

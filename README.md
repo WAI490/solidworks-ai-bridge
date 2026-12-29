@@ -16,20 +16,34 @@ Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 
 **Most users: use the Setup exe.** You do not need to build anything.
 
-1. Download `SolidWorksAIBridge-Setup-v1.5.4.exe` from the
+1. Download `SolidWorksAIBridge-Setup-v1.6.0.exe` from the
    [Releases page](https://github.com/WAI490/solidworks-ai-bridge/releases)
-   (v1.5.4 is the Latest release).
-2. Close SolidWorks, then run the Setup.
-3. Open SolidWorks → *Tools → Add-ins* → tick **SolidWorks AI Bridge**
-   (second column = load at startup).
-4. Open the *SolidWorks AI Chat* Task Pane tab, pick a provider, paste your
-   API key, press **Save**, and type a request.
-   Keys are stored only in user environment variables — never in this repo.
+   (v1.6.0 is the Latest release).
+2. Close SolidWorks and your AI apps, then run the Setup. It detects the
+   AI apps installed on your PC (Claude Desktop, ChatGPT desktop / Codex,
+   Gemini CLI, Cursor, VS Code — including Microsoft Store installs) and
+   offers to register the SolidWorks MCP server in each of them. No Python
+   and no manual config editing needed.
+3. Open SolidWorks. The add-in loads automatically (both **Active** and
+   **Start Up** ticks in *Tools → Add-ins* are set by the installer).
+4. Either ask your own AI app to build something (it uses your existing
+   subscription — no API key), or open the *SolidWorks AI Chat* Task Pane
+   tab, pick a provider, paste your API key, press **Save**, and type a
+   request. Keys are stored only in user environment variables — never in
+   this repo.
 
 Building from source is the secondary path, for developers — see
 [Build from source](#build-from-source) below.
 
-## Status — v1.5.4 (Latest release, 2026-11-23)
+## Status — v1.6.0 (Latest release, 2026-12-29)
+
+New in 1.6.0: **automatic MCP registration.** The installer detects your
+installed AI apps and registers the SolidWorks MCP server in them, so you
+can drive SolidWorks from your own Claude / ChatGPT / Gemini subscription
+with no API key and no Python. Live-verified with Claude Desktop
+(Microsoft Store install): a Persian request built a 10 mm cube in
+SolidWorks, measured volume exactly 1000 mm³. ChatGPT desktop / Codex
+registration is included but not yet live-tested.
 
 The repository was made public on 2026-12-23. Developed and tested
 end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2** (rev 34.3.2),

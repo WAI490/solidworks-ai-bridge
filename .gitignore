@@ -28,3 +28,9 @@ settings_hjbaard.json
 *.step
 *.stp
 *.bmp
+
+# Installer build artifacts
+installer/payload/
+installer/Output/
+installer/build/
+installer/.venv-build/
