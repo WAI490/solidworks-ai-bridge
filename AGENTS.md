@@ -4,11 +4,11 @@ Instructions for any AI coding agent working on this project (OpenCode, Claude C
 
 ## What this project is
 
-Current version: **v1.6.0** (Latest GitHub release, 2026-12-29; repository made public 2026-12-23). v1.6.0 added automatic MCP registration in the installer (`installer/` is in the repo; build via `installer/build-installer.bat`, which packs the MCP server exe in an isolated venv pinned to mcp<2).
+Current version: **v1.7.0** (Latest GitHub release, 2026-12-30; repository made public 2026-12-23). v1.7.0 added 8 sheet-metal tools (96 total, was 88), all live-tested on SOLIDWORKS 2026 via Claude MCP on 2026-12-30, plus an uninstaller that warns and force-closes only running interfering apps. v1.6.0 added automatic MCP registration in the installer (`installer/` is in the repo; build via `installer/build-installer.bat`, which packs the MCP server exe in an isolated venv pinned to mcp<2); that registration is unchanged, and ChatGPT desktop / Codex registration is still not live-tested (login blocked).
 
-A SolidWorks add-in (C#, .NET Framework 4.8, x64) that lets an LLM drive SolidWorks 2026 through its COM API: a localhost bridge (port 8765), a Python MCP server (`McpServer/server.py`), and an in-SolidWorks chat pane (Gemini / any OpenAI-compatible API, with provider presets, a Planner, and pane memory). All 88 modelling tools are implemented and live-verified on SOLIDWORKS 2026 SP3.2. Frame convention: parts are built on the Front Plane, centred on origin in X/Y, extruded towards +Z.
+A SolidWorks add-in (C#, .NET Framework 4.8, x64) that lets an LLM drive SolidWorks 2026 through its COM API: a localhost bridge (port 8765), a Python MCP server (`McpServer/server.py`), and an in-SolidWorks chat pane (Gemini / any OpenAI-compatible API, with provider presets, a Planner, and pane memory). All 96 modelling tools are implemented and live-verified on SOLIDWORKS 2026 SP3.2. Frame convention: parts are built on the Front Plane, centred on origin in X/Y, extruded towards +Z.
 
-Tool names and semantics were ported in batches from hjbaard/SolidWorks-MCP (MIT) and re-implemented in C# — see `NOTICE.md` and `PORT_PLAN_FA.md`. Do not weaken that attribution.
+The original 88 tool names and semantics were ported in batches from hjbaard/SolidWorks-MCP (MIT) and re-implemented in C# — see `NOTICE.md` and `PORT_PLAN_FA.md`. Do not weaken that attribution. The 8 sheet-metal tools added in v1.7.0 (`create_sheet_metal`, `add_edge_flange`, `add_sketch_bend`, `add_hem`, `add_jog`, `cut_sheet_metal`, `flatten_sheet_metal`, `export_flat_pattern`) are beyond that port.
 
 ## Map
 
@@ -32,7 +32,7 @@ Tool names and semantics were ported in batches from hjbaard/SolidWorks-MCP (MIT
 - `COMPARISON_FA.md` — prior-art comparison (Persian). `START_HERE_FA.md` — step-by-step user guide (Persian).
 - `design-system/` — chat pane design tokens.
 
-The Inno Setup installer sources are **not** in this repository; they live with the owner. Releases carry the built Setup exe.
+The Inno Setup installer sources are in this repository under `installer/` (since v1.6.0). Releases carry the built Setup exe.
 
 ## Build discipline (hard rules — every one was learned from a real failure)
 
@@ -50,14 +50,14 @@ The Inno Setup installer sources are **not** in this repository; they live with 
 - In files importing `SolidWorks.Interop.sldworks`, write `System.Environment` in full (`Environment` is ambiguous).
 - Interop gotchas that have bitten before: `GetTessTriangles` returns VARIANT `object[]`, not `double[]` (use the `TessDoubles` converter); sketch points use `GetStartPoint2()/GetEndPoint2()/GetCenterPoint2()` (no `StartPoint` properties); before any FeatureCut4, **select the just-closed sketch explicitly** (see `CutJustClosed`) — an unselected sketch lets the cut consume the wrong profile.
 - Console/installer text in English only.
-- Version stamps move together: `Properties/AssemblyInfo.cs`, README.md, README-fa.md, CHANGELOG.md, and the owner's installer files.
+- Version stamps move together: `Properties/AssemblyInfo.cs`, README.md, README-fa.md, CHANGELOG.md, START_HERE_FA.md, AGENTS.md, COMPARISON_FA.md, RELEASE_NOTES.md, and the owner's installer files. Check every surface before declaring a release done.
 
 ## Verification discipline
 
 - Never claim a tool works without a live run in SolidWorks with measured evidence: volume (mm³), bounding box, centre of mass — compare against the analytically expected values.
 - If a tool call fails twice with the same error, STOP: diagnose, report the exact error, do not retry in a loop and do not close/delete/rebuild the document to "recover".
 - Parts built by the pane are throwaway tests unless the user asks to save them.
-- Known limitations are listed in README.md; do not claim past them (sketches are not fully defined, assembly is top-level only, drawing is PDF only, mesh is STL only).
+- Known limitations are listed in README.md; do not claim past them (sketches are not fully defined, assembly is top-level only, drawing is PDF only, mesh is STL only; sheet-metal DXF bend lines share the cut-line layer unless a Custom Map `map_file` is supplied; `add_jog` goes -Z by default, `reverse=true` for +Z; `add_edge_flange` length is measured from the inner face of the base sheet).
 
 ## Boundaries
 

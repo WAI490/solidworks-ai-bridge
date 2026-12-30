@@ -34,7 +34,7 @@ namespace SolidWorksAIAddin
                 case "check_printability":  return CheckPrintability(p);
                 case "slice_mesh":          return SliceMesh(p);
                 case "compare_with_mesh":   return CompareWithMesh(p);
-                default: return null;
+                default: return ExecuteSheetMetal(action, p);
             }
         }
 

@@ -48,6 +48,10 @@ WRITE_ACTIONS = {
     "insert_component", "delete_component", "replace_component",
     "set_component_transform", "add_mate", "delete_mate", "suppress_mate",
     "check_motion", "swept_region", "make_drawing",
+    # sheet-metal batch (tool ideas from chrisncm17/solidworks-mcp, MIT)
+    "create_sheet_metal", "add_edge_flange", "flatten_sheet_metal",
+    "add_sketch_bend", "cut_sheet_metal", "export_flat_pattern",
+    "add_hem", "add_jog",
     # document/file-level changes (round-2 review): these mutate state too
     "open", "close_active", "save_as", "export_file",
 }
@@ -1093,6 +1097,154 @@ def solidworks_compare_with_mesh(path: str, axis: str, heights_mm: list,
     if offset_mm:
         params["offset_mm"] = offset_mm
     return _command("compare_with_mesh", params)
+
+
+@mcp.tool()
+def solidworks_create_sheet_metal(width_mm: float, height_mm: float,
+                                  thickness_mm: float,
+                                  bend_radius_mm: float | None = None,
+                                  k_factor: float = 0.5) -> dict:
+    """Start a sheet-metal part: a rectangular base flange on the Front
+    Plane, centred on the origin (width along X, height along Y).
+    bend_radius_mm defaults to the thickness. Must be the first solid
+    feature - call solidworks_new_part first if the active part already
+    has a body. Returns the measured volume; expected is
+    width*height*thickness."""
+    params = {"width": width_mm, "height": height_mm,
+              "thickness": thickness_mm, "k_factor": k_factor}
+    if bend_radius_mm is not None:
+        params["bend_radius"] = bend_radius_mm
+    return _command("create_sheet_metal", params)
+
+
+@mcp.tool()
+def solidworks_add_edge_flange(edge: str, length_mm: float,
+                               angle_deg: float = 90,
+                               position: str = "material_inside") -> dict:
+    """Bend a flange up along one straight boundary edge of the
+    sheet-metal part. edge: 'top'/'bottom'/'left'/'right' (longest
+    straight edge at that side, Front-plane view) or an index from
+    solidworks_list_edges. length_mm is measured from the inner face of the
+    base sheet; keep it at least about 4x the sheet thickness
+    (live-measured: 100x60x2 + 20 mm top flange, material_inside =
+    15742.5 mm3, overall height 22 mm, blank 100x78.71). position: material_inside (default), material_outside,
+    bend_outside or virtual_sharp. Returns the measured volume."""
+    return _command("add_edge_flange",
+                    {"edge": edge, "length": length_mm,
+                     "angle": angle_deg, "position": position})
+
+
+@mcp.tool()
+def solidworks_flatten_sheet_metal(flat: bool = True) -> dict:
+    """Flatten the sheet-metal part to its blank (flat=True, default) or
+    fold it back (flat=False). Flattened, the measured bounding_box_mm
+    is the blank to cut. Fold back before adding more features."""
+    return _command("flatten_sheet_metal", {"flat": flat})
+
+
+@mcp.tool()
+def solidworks_add_sketch_bend(x1_mm: float, y1_mm: float,
+                               x2_mm: float, y2_mm: float,
+                               angle_deg: float = 90,
+                               bend_radius_mm: float | None = None,
+                               fixed_x_mm: float = 0,
+                               fixed_y_mm: float = -20,
+                               position: str = "centerline",
+                               reverse: bool = False) -> dict:
+    """Bend the folded sheet-metal part along a straight line sketched
+    on its +Z face. Endpoints in Front-plane mm, crossing a flat region
+    edge to edge; (fixed_x_mm, fixed_y_mm) is on the side that stays
+    put. position: centerline (default) | material_inside |
+    material_outside | bend_outside. Part must be folded. Volume is
+    unchanged; check bounding_box_mm for which side moved."""
+    params = {"x1": x1_mm, "y1": y1_mm, "x2": x2_mm, "y2": y2_mm,
+              "angle": angle_deg, "fixed_x": fixed_x_mm,
+              "fixed_y": fixed_y_mm, "position": position,
+              "reverse": reverse}
+    if bend_radius_mm is not None:
+        params["bend_radius"] = bend_radius_mm
+    return _command("add_sketch_bend", params)
+
+
+@mcp.tool()
+def solidworks_cut_sheet_metal(shape: str = "rectangle",
+                               x_mm: float = 0, y_mm: float = 0,
+                               width_mm: float = 20,
+                               height_mm: float = 10,
+                               diameter_mm: float = 10) -> dict:
+    """Normal cut through the sheet-metal part: rectangle
+    (width_mm x height_mm) or circle (diameter_mm) centred at
+    (x_mm, y_mm) in Front-plane mm, through all, walls normal to the
+    sheet. E.g. 20x10 in a 2 mm sheet removes 400 mm3."""
+    return _command("cut_sheet_metal",
+                    {"shape": shape, "x": x_mm, "y": y_mm,
+                     "width": width_mm, "height": height_mm,
+                     "diameter": diameter_mm})
+
+
+@mcp.tool()
+def solidworks_export_flat_pattern(path: str,
+                                   format: str | None = None,
+                                   overwrite: bool = False,
+                                   map_file: str | None = None) -> dict:
+    """Export the flat pattern (geometry + bend lines) to DXF/DWG.
+    path ends .dxf/.dwg; format optionally forces dxf/dwg. The part
+    must be saved first. Refuses to overwrite unless overwrite=True.
+    Folded/flat state is unchanged. Bend lines share the cut layer
+    unless map_file (SOLIDWORKS DXF mapping file) is given.
+    Returns file size in bytes."""
+    params = {"path": path, "overwrite": overwrite}
+    if format:
+        params["format"] = format
+    if map_file:
+        params["map_file"] = map_file
+    return _command("export_flat_pattern", params)
+
+
+@mcp.tool()
+def solidworks_add_hem(edge: str, hem_type: str = "closed",
+                       length_mm: float = 10, gap_mm: float = 0,
+                       angle_deg: float = 200, radius_mm: float = 1,
+                       position: str = "inside",
+                       reverse: bool = False) -> dict:
+    """Fold a hem along one straight boundary edge of the folded
+    sheet-metal part. edge: 'top'/'bottom'/'left'/'right' or a
+    list_edges index. hem_type closed (default) | open | teardrop |
+    rolled; length_mm for closed/open, gap_mm for open,
+    angle_deg/radius_mm for teardrop/rolled. position inside
+    (default) | outside. Returns the measured volume."""
+    return _command("add_hem",
+                    {"edge": edge, "hem_type": hem_type,
+                     "length": length_mm, "gap": gap_mm,
+                     "angle": angle_deg, "radius": radius_mm,
+                     "position": position, "reverse": reverse})
+
+
+@mcp.tool()
+def solidworks_add_jog(x1_mm: float, y1_mm: float,
+                       x2_mm: float, y2_mm: float,
+                       offset_mm: float, angle_deg: float = 90,
+                       bend_radius_mm: float | None = None,
+                       fixed_x_mm: float = 0, fixed_y_mm: float = -20,
+                       position: str = "centerline",
+                       dimension_position: str = "outside",
+                       reverse: bool = False) -> dict:
+    """Jog (step offset) along a line sketched on the +Z face of the
+    folded sheet-metal part, like add_sketch_bend. Endpoints in
+    Front-plane mm; (fixed_x_mm, fixed_y_mm) stays put; offset_mm is
+    the step height. position centerline (default) | material_inside
+    | material_outside | bend_outside. Volume stays about the same.
+    Native jog API is unreliable in some versions."""
+    params = {"x1": x1_mm, "y1": y1_mm, "x2": x2_mm, "y2": y2_mm,
+              "offset": offset_mm, "angle": angle_deg,
+              "fixed_x": fixed_x_mm, "fixed_y": fixed_y_mm,
+              "position": position,
+              "dimension_position": dimension_position,
+              "reverse": reverse}
+    if bend_radius_mm is not None:
+        params["bend_radius"] = bend_radius_mm
+    return _command("add_jog", params)
+
 
 if __name__ == "__main__":
     import sys

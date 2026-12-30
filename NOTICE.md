@@ -1,36 +1,50 @@
 # NOTICE — credits
 
-This project has its own add-in architecture, built on techniques and a
-tool surface from these open-source projects:
+This project was written for its own add-in architecture, informed by
+techniques from these open-source projects (concepts reimplemented,
+not copied line-by-line):
 
-- **hjbaard/SolidWorks-MCP** (MIT, © Henk Jan Baard) — the tool surface
-  this project is based on.
+- **hjbaard/SolidWorks-MCP** (MIT, © Henk Jan Baard) — measured
+  verification after each modelling call (volume/mass/bounding box),
+  self-test concept, keeping the view still during writes.
   https://github.com/hjbaard/SolidWorks-MCP
-  - **Full tool port (2026-11-20):** all 88 of its tools were ported into
-    this add-in, batch by batch (batch 1, 2A, 2B, 2C, 2D and 3), each batch
-    verified live in SolidWorks against measured values before the next
-    one started. Tool names and semantics follow the originals
-    (rule-based edge/face selection, holes sketched on the +Z face,
-    pattern selection marks, measured verification after each modelling
-    call, the self-test concept, keeping the view still during writes).
-    The API call shapes (FeatureCut4, FeatureFillet3, FeatureRevolve2,
+  - **Batch-1 tool port (2026-11-20):** 23 of its 88 tools were ported
+    into this add-in (`SolidWorksAIAddin/CommandsFeatures.cs`, plus
+    matching tools in the MCP server and the chat pane). Tool names and
+    semantics follow the originals (rule-based edge/face selection,
+    holes sketched on the +Z face, pattern selection marks); the API
+    call shapes (FeatureCut4, FeatureFillet3, FeatureRevolve2,
     InsertFeatureShell, InsertMirrorFeature2, FeatureLinearPattern,
-    FeatureCircularPattern, InsertRefPlane, material calls, and the rest)
-    were read from its `session.py`/`constants.py` and re-implemented in
-    C# for this add-in's dispatcher and centred-on-origin frame — no
-    Python code was copied. Full per-batch mapping and acceptance
-    records: `PORT_PLAN_FA.md`.
-  - What is this project's own: the C# add-in architecture, the localhost
-    bridge, the in-SolidWorks chat pane with provider presets, the
-    Planner, pane memory, overwrite confirmation, the installer, and the
-    Persian documentation.
+    FeatureCircularPattern, InsertRefPlane, material calls) were read
+    from its `session.py`/`constants.py` and re-implemented in C# for
+    this add-in's dispatcher and centred-on-origin frame — no Python
+    code was copied. Full mapping: `PORT_PLAN_FA.md`.
 - **soheil-mp/solidworks-mcp** (MIT, © Soheil and contributors) —
-  running all COM work on the main (STA) thread and the OLE message
-  filter pattern that retries calls while SolidWorks is busy.
+  running all COM work on the main (STA) thread, the OLE message
+  filter pattern that retries calls while SolidWorks is busy, and
+  sheet-metal hem API behaviour notes (fallback variants, teardrop
+  angle limits).
   https://github.com/soheil-mp/solidworks-mcp
 - **MatteoBaisini/solidworks-mcp** (MIT, © Matteo Baisini) — export and
   screenshot tool surface.
   https://github.com/MatteoBaisini/solidworks-mcp
+- **chrisncm17/solidworks-mcp** (MIT) — sheet-metal tool surface
+  (base flange, edge flange, flatten, sketched bend,
+  normal cut, flat-pattern export, hem); tool ideas only,
+  re-implemented in our own C# add-in code.
+  https://github.com/chrisncm17/solidworks-mcp
+- **ajisaacs/SolidWorksMcp** (MIT) — sheet-metal API notes
+  (profile sketch requirement, flange position codes).
+  https://github.com/ajisaacs/SolidWorksMcp
+- **tian-yu200/dsh-solidworks** — edge-flange call shape
+  proven on SOLIDWORKS 2026 (auto-generated profile sketch,
+  OffsetDistance length setting); re-implemented in our code.
+  https://github.com/tian-yu200/dsh-solidworks
+
+- **CodeStack** (codestack.net) — flat-pattern DXF/DWG export call
+  shape (ExportToDWG2 sheet-metal action, geometry/bend-line option
+  values) from its public macro; re-implemented in our code.
+  https://www.codestack.net/solidworks-api/document/sheet-metal/export-all-flat-patterns/
 
 No code was taken from AGPL-licensed (eyfel/mcp-server-solidworks) or
 all-rights-reserved (pilotarbuza/solidworks-mcp) projects; only general,

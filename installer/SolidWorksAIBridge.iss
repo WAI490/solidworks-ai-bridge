@@ -8,7 +8,7 @@
 ; can drive SolidWorks with the user's own subscription (no API key).
 
 #ifndef AppVersion
-  #define AppVersion "1.6.0"
+  #define AppVersion "1.7.0"
 #endif
 
 [Setup]
@@ -127,6 +127,15 @@ Filename: "{win}\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe"; \
   Parameters: "/unregister ""{app}\SolidWorksAIAddin.dll"""; \
   Flags: runhidden waituntilterminated; RunOnceId: "UnregisterAddin"
 
+[UninstallDelete]
+; Remove anything the normal uninstall could not, e.g. MCP server files
+; that were locked while an AI app was open, or files created after
+; install. Only our own known subfolders are deleted recursively; the
+; install folder itself is removed in [Code] only when it is empty, so
+; files the user put there themselves are never touched.
+Type: filesandordirs; Name: "{app}\McpServer"
+Type: filesandordirs; Name: "{app}\GeminiClient"
+
 [Messages]
 FinishedLabel=Setup has installed SolidWorks AI Bridge and enabled it in Tools > Add-ins (both Active and Start Up), so it loads automatically every time SolidWorks opens.%n%nFor the in-SolidWorks chat pane, open the "SolidWorks AI Chat" task pane, pick a provider, paste your API key and Save.%n%nIf you ticked any AI app (Claude Desktop, Codex / ChatGPT desktop, Cursor, VS Code, Gemini CLI), fully close and reopen that app - SolidWorks will appear in its MCP/tools list. SolidWorks must be open for the tools to work.
 
@@ -191,22 +200,167 @@ end;
 // elevates with their own account and the profile is the same. Only our
 // "solidworks" entry is removed, and only if it still points at this
 // install's exe. A failure here must never block the uninstall.
-function InitializeUninstall: Boolean;
+// --- Running-app check --------------------------------------------------
+// SolidWorks locks the add-in DLL and each AI app locks the MCP server
+// exe it launched (solidworks-mcp.exe); an open app can also rewrite its
+// config on exit and restore the entry we remove. So uninstall checks
+// for real instead of only reminding: it warns once, naming every
+// interfering program that is still running, and - only if the user
+// clicks OK - force-closes exactly those programs (End Task) and then
+// continues. Cancel aborts the uninstall with nothing closed. Silent
+// uninstall never force-closes anything (no consent is possible), it
+// just skips the check as before. Gemini CLI runs inside a
+// terminal/node, so it has no process name of its own to detect; the
+// solidworks-mcp.exe check below catches it indirectly while it holds
+// the server open.
+function ProcessRunning(ExeName: String): Boolean;
+var
+  ResultCode: Integer;
+  TempFile: String;
+  Output: AnsiString;
 begin
-  // If an AI app (or SolidWorks) is still open, it locks the MCP server
-  // files and can rewrite its config on exit, restoring the entry we
-  // remove. Ask the user to close them first.
-  MsgBox('Please fully close SolidWorks and any AI apps you use with it ' +
-    '(Claude Desktop, ChatGPT desktop, Cursor, VS Code, Gemini CLI) ' +
-    'before continuing, so the MCP registration can be removed cleanly.',
-    mbInformation, MB_OK);
+  Result := False;
+  TempFile := ExpandConstant('{tmp}\swai-tasklist.txt');
+  if Exec(ExpandConstant('{cmd}'),
+       '/C tasklist /FI "IMAGENAME eq ' + ExeName + '" /NH > "' +
+         TempFile + '" 2>nul',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    if LoadStringFromFile(TempFile, Output) then
+      Result := Pos(Lowercase(ExeName), Lowercase(String(Output))) > 0;
+    DeleteFile(TempFile);
+  end;
+end;
+
+// Fills Names/Images with the interfering programs that are running
+// right now and returns how many there are. Only programs in this list
+// are ever force-closed; nothing else is touched.
+function CollectRunningApps(var Names, Images: TArrayOfString): Integer;
+begin
+  SetArrayLength(Names, 0);
+  SetArrayLength(Images, 0);
+  if ProcessRunning('SLDWORKS.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'SolidWorks';
+    Images[GetArrayLength(Images) - 1] := 'SLDWORKS.exe';
+  end;
+  if ProcessRunning('Claude.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'Claude Desktop';
+    Images[GetArrayLength(Images) - 1] := 'Claude.exe';
+  end;
+  if ProcessRunning('ChatGPT.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'ChatGPT desktop';
+    Images[GetArrayLength(Images) - 1] := 'ChatGPT.exe';
+  end;
+  if ProcessRunning('Codex.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'Codex';
+    Images[GetArrayLength(Images) - 1] := 'Codex.exe';
+  end;
+  if ProcessRunning('Cursor.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'Cursor';
+    Images[GetArrayLength(Images) - 1] := 'Cursor.exe';
+  end;
+  if ProcessRunning('Code.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'VS Code';
+    Images[GetArrayLength(Images) - 1] := 'Code.exe';
+  end;
+  if ProcessRunning('solidworks-mcp.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'SolidWorks MCP server';
+    Images[GetArrayLength(Images) - 1] := 'solidworks-mcp.exe';
+  end;
+  if ProcessRunning('register-mcp.exe') then
+  begin
+    SetArrayLength(Names, GetArrayLength(Names) + 1);
+    SetArrayLength(Images, GetArrayLength(Images) + 1);
+    Names[GetArrayLength(Names) - 1] := 'SolidWorks MCP registration helper';
+    Images[GetArrayLength(Images) - 1] := 'register-mcp.exe';
+  end;
+  Result := GetArrayLength(Names);
+end;
+
+function AppListText(Names: TArrayOfString): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(Names) - 1 do
+    Result := Result + '  - ' + Names[I] + Chr(13) + Chr(10);
+end;
+
+// Force-close one process image (End Task). Only ever called for the
+// detected interfering programs above, after the user clicked OK.
+procedure ForceClose(ExeName: String);
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{cmd}'),
+    '/C taskkill /F /IM "' + ExeName + '" >nul 2>nul',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+function InitializeUninstall: Boolean;
+var
+  Names, Images: TArrayOfString;
+  Count, I: Integer;
+begin
   Result := True;
+  if UninstallSilent then
+    Exit;
+  Count := CollectRunningApps(Names, Images);
+  if Count = 0 then
+    Exit;
+  if MsgBox('These programs are still running and will lock files ' +
+      'during uninstall:' + Chr(13) + Chr(10) + Chr(13) + Chr(10) + AppListText(Names) +
+      Chr(13) + Chr(10) +
+      'Click OK and they will be force-closed (End Task) so the ' +
+      'uninstall can continue. Any unsaved work in them will be ' +
+      'lost, especially in SolidWorks.' + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+      'Click Cancel to stop the uninstall; nothing will be closed.',
+      mbConfirmation, MB_OKCANCEL) <> IDOK then
+  begin
+    Result := False;
+    Exit;
+  end;
+  for I := 0 to Count - 1 do
+    ForceClose(Images[I]);
+  Sleep(1500);
+  Count := CollectRunningApps(Names, Images);
+  if Count > 0 then
+  begin
+    MsgBox('These programs could not be closed, so the uninstall ' +
+      'has been stopped and nothing was removed:' + Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+      AppListText(Names) + Chr(13) + Chr(10) +
+      'Close them yourself, then run the uninstaller again.',
+      mbError, MB_OK);
+    Result := False;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
   ExePath: String;
+  AppDir: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
@@ -216,5 +370,28 @@ begin
         ExpandConstant('{app}\McpServer\register-mcp.exe'),
         'uninstall --exe "' + ExePath + '" --apps claude,codex,cursor,vscode,gemini',
         '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end
+  else if CurUninstallStep = usPostUninstall then
+  begin
+    // [UninstallDelete] already removed our McpServer/GeminiClient
+    // subfolders. Remove the install folder itself only if nothing is
+    // left in it; if a file is still locked (or the user kept files
+    // there), say so clearly instead of failing silently.
+    AppDir := ExpandConstant('{app}');
+    if DirExists(AppDir) then
+    begin
+      DelTree(AppDir + '\McpServer', True, True, True);
+      DelTree(AppDir + '\GeminiClient', True, True, True);
+      RemoveDir(AppDir);
+      if DirExists(AppDir) and not UninstallSilent then
+        MsgBox('Uninstall finished, but this folder could not be ' +
+          'removed completely:' + Chr(13) + Chr(10) + Chr(13) + Chr(10) + '  ' + AppDir +
+          Chr(13) + Chr(10) + Chr(13) + Chr(10) +
+          'A file in it is probably still locked by a running ' +
+          'program, or it contains files you added yourself. Close ' +
+          'SolidWorks and your AI apps, then delete the folder ' +
+          'manually.',
+          mbInformation, MB_OK);
+    end;
   end;
 end;

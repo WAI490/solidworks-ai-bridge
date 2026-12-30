@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.7.0] - 2026-12-30
+
+- New: **sheet metal — 8 new tools, 96 total** (was 88): `create_sheet_metal` (base flange from a rectangle: length × width × thickness), `add_edge_flange` (flange on a sheet edge), `add_sketch_bend` (bend along a sketch line), `add_hem` (folded-over edge), `add_jog` (offset step in the sheet), `cut_sheet_metal` (rectangular cut through the sheet), `flatten_sheet_metal` (flatten / unflatten), `export_flat_pattern` (flat pattern to DXF).
+- All 8 live-tested on SOLIDWORKS 2026 via Claude MCP (2026-12-30), measured: base sheet 100x60x2 = exactly 12,000 mm3; 20 mm 90° edge flange on the top edge = 15,742.5 mm3, flat blank 100x78.71, overall height 22 — flange length is measured from the inner face of the base sheet; 20x10 cut = exactly -400 mm3; DXF flat pattern verified at 100x78.712 including the cut; sketch bend keeps the volume at 12,000 mm3 and the blank returns to 100x60; closed hem length 10 = 13,839.7 mm3, blank 100x69.2; jog offset 10 = 12,000 mm3, folded 100x50.58x14, blank 100x60.
+- `add_jog` offsets towards -Z by default; pass `reverse=true` for +Z.
+- Known limitation, stated plainly: in the `export_flat_pattern` DXF, bend lines land on the same layer as the cut lines unless a Custom Map file is supplied via the optional `map_file` parameter.
+- Uninstaller: warns first, listing any running interfering apps (SolidWorks, Claude, ChatGPT / Codex, Cursor, VS Code, the MCP server); on OK it force-closes only those, then uninstalls and removes the install folder. Cancel aborts and closes nothing; a silent uninstall does not force-close anything.
+- Installer MCP registration (Claude / ChatGPT+Codex / Gemini / Cursor / VS Code detection) unchanged from 1.6.0. ChatGPT desktop / Codex registration still not live-tested (login blocked).
+
 ## [1.6.0] - 2026-12-29
 
 - New: **automatic MCP registration in the installer.** Setup detects the AI apps installed on the PC — Claude Desktop, ChatGPT desktop / Codex, Gemini CLI, Cursor, VS Code, including Microsoft Store (MSIX) installs — shows only the detected ones as checkboxes (pre-ticked), and registers the SolidWorks MCP server in each ticked app. Users drive SolidWorks from their own subscription; no API key and no Python needed.

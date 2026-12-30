@@ -14,7 +14,7 @@ REM                            (onefile; stdlib only, small)
 REM No manual pip setup: the script creates installer\.venv-build with
 REM pinned pyinstaller + "mcp>=1.2.0,<2" (server.py needs mcp 1.x).
 setlocal
-set VERSION=1.6.0
+set VERSION=1.7.0
 set ROOT=%~dp0..
 set SRC=%ROOT%\SolidWorksAIAddin\bin\x64\Release
 set PAYLOAD=%~dp0payload

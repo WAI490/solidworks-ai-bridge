@@ -74,6 +74,7 @@
     <Compile Include="CommandsFeatures5.cs" />
     <Compile Include="CommandsFeatures6.cs" />
     <Compile Include="CommandsFeatures7.cs" />
+    <Compile Include="CommandsSheetMetal.cs" />
     <Compile Include="MainThreadDispatcher.cs" />
     <Compile Include="OleMessageFilter.cs" />
     <Compile Include="ChatPaneControl.cs" />

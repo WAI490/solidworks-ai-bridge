@@ -16,9 +16,9 @@ Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 
 **Most users: use the Setup exe.** You do not need to build anything.
 
-1. Download `SolidWorksAIBridge-Setup-v1.6.0.exe` from the
+1. Download `SolidWorksAIBridge-Setup-v1.7.0.exe` from the
    [Releases page](https://github.com/WAI490/solidworks-ai-bridge/releases)
-   (v1.6.0 is the Latest release).
+   (v1.7.0 is the Latest release).
 2. Close SolidWorks and your AI apps, then run the Setup. It detects the
    AI apps installed on your PC (Claude Desktop, ChatGPT desktop / Codex,
    Gemini CLI, Cursor, VS Code — including Microsoft Store installs) and
@@ -35,15 +35,28 @@ Persian overview: [README-fa.md](README-fa.md) · Step-by-step (FA):
 Building from source is the secondary path, for developers — see
 [Build from source](#build-from-source) below.
 
-## Status — v1.6.0 (Latest release, 2026-12-29)
+## Status — v1.7.0 (Latest release, 2026-12-30)
 
-New in 1.6.0: **automatic MCP registration.** The installer detects your
-installed AI apps and registers the SolidWorks MCP server in them, so you
-can drive SolidWorks from your own Claude / ChatGPT / Gemini subscription
-with no API key and no Python. Live-verified with Claude Desktop
-(Microsoft Store install): a Persian request built a 10 mm cube in
-SolidWorks, measured volume exactly 1000 mm³. ChatGPT desktop / Codex
-registration is included but not yet live-tested.
+New in 1.7.0: **sheet metal — 8 new tools, 96 total.** Create a base
+flange, add edge flanges, sketch bends, hems and jogs, cut the sheet,
+flatten it, and export the flat pattern as DXF. All 8 were live-tested
+on SOLIDWORKS 2026 through Claude MCP on 2026-12-30 with measured
+results (see the acceptance list below). Example: a 100×60×2 mm sheet
+measures exactly 12,000 mm³; a 20 mm, 90° edge flange on its top edge
+gives 15,742.5 mm³ folded and a 100×78.71 mm flat blank.
+
+Also new: the uninstaller now warns first, listing any running apps
+that would interfere (SolidWorks, Claude, ChatGPT / Codex, Cursor,
+VS Code, the MCP server); on OK it force-closes only those, then
+uninstalls and removes the install folder. Cancel aborts and closes
+nothing; a silent uninstall does not force-close anything.
+
+From 1.6.0, unchanged: **automatic MCP registration.** The installer
+detects your installed AI apps and registers the SolidWorks MCP server
+in them, so you can drive SolidWorks from your own Claude / ChatGPT /
+Gemini subscription with no API key and no Python. Live-verified with
+Claude Desktop (Microsoft Store install). ChatGPT desktop / Codex
+registration is included but still not live-tested (login blocked).
 
 The repository was made public on 2026-12-23. Developed and tested
 end-to-end on **SOLIDWORKS Design Premium 2026 SP3.2** (rev 34.3.2),
@@ -73,6 +86,14 @@ Visual Studio 2026, Windows 11:
   refused with the equation named; split + combine add back to
   120,000 mm³; combine subtract exactly 72,000 mm³; feature reorder
   restoring 62,391.505 mm³.
+- Sheet-metal acceptance (1.7.0, all 8 tools, live via Claude MCP):
+  base sheet 100×60×2 = exactly 12,000 mm³; 20 mm 90° edge flange
+  15,742.5 mm³, flat blank 100×78.71, overall height 22 (flange length
+  is measured from the inner face of the base sheet); 20×10 cut exactly
+  −400 mm³; DXF flat pattern verified at 100×78.712 with the cut;
+  sketch bend keeps 12,000 mm³ and the blank returns to 100×60; closed
+  hem, length 10: 13,839.7 mm³, blank 100×69.2; jog, offset 10:
+  12,000 mm³, folded 100×50.58×14, blank 100×60.
 
 ## Three ways to drive it
 
@@ -82,7 +103,7 @@ Visual Studio 2026, Windows 11:
 | **MCP server** | Claude, Cursor, Gemini CLI, Codex, Cline... | Standard MCP (stdio); optional HTTP link mode (`http://localhost:8000/mcp`) and a Cloudflare-tunnel public link (see the security warning in `McpServer/LINK_MODE_FA.md`). |
 | **Localhost bridge** | Any script | `POST http://localhost:8765/command` with `{"action": ..., "params": {...}}`. `McpServer/probe.py` is a ready-made CLI for it. |
 
-## Tools (88 actions)
+## Tools (96 actions)
 
 - **Core:** ping, get_info, new_part, new_assembly, create_box,
   create_cylinder, list_features, get_mass_properties, save_as, export_file,
@@ -112,13 +133,23 @@ Visual Studio 2026, Windows 11:
   list_components, get_assembly_bounding_box, add_mate, suppress_mate,
   delete_mate, check_interference, check_motion, swept_region,
   make_drawing, check_printability, slice_mesh, compare_with_mesh.
+- **Sheet metal (new in 1.7.0):** `create_sheet_metal` (base flange
+  from a rectangle: length × width × thickness), `add_edge_flange`
+  (flange on a sheet edge, length measured from the inner face of the
+  base sheet), `add_sketch_bend` (bend along a sketch line),
+  `add_hem` (folded-over edge, e.g. closed hem), `add_jog` (offset
+  step in the sheet; goes −Z by default, `reverse=true` for +Z),
+  `cut_sheet_metal` (rectangular cut through the sheet),
+  `flatten_sheet_metal` (flatten / unflatten the part),
+  `export_flat_pattern` (flat pattern to DXF).
 - Frame convention: parts are centred on the origin in X/Y and grow towards
   +Z; holes are drilled on the +Z (top) face at global (x, y). Sizes in mm.
   Create operations report **measured** volume/centre of mass, so the model
   (and you) can verify the result instead of trusting the request.
 
-The hjbaard tool port is complete: all 88 actions are implemented and
-verified live (see `PORT_PLAN_FA.md` for the per-batch acceptance records).
+The hjbaard tool port is complete: all 88 ported actions are implemented
+and verified live (see `PORT_PLAN_FA.md` for the per-batch acceptance
+records); the 8 sheet-metal tools added in 1.7.0 bring the total to 96.
 
 ## Known limitations
 
@@ -131,6 +162,12 @@ verified live (see `PORT_PLAN_FA.md` for the per-batch acceptance records).
 - `make_drawing` exports **PDF only**.
 - Mesh tools (`slice_mesh`, `compare_with_mesh`) work on **STL only**.
 - `check_printability` reports overhangs and islands only.
+- `export_flat_pattern` DXF: bend lines land on the same layer as the
+  cut lines unless you supply a Custom Map file via the optional
+  `map_file` parameter.
+- `add_jog` offsets towards −Z by default; pass `reverse=true` for +Z.
+- `add_edge_flange` length is measured from the inner face of the base
+  sheet, so overall height = base thickness + flange length.
 - Verified only on SOLIDWORKS 2026 SP3.2 on one machine; other versions
   are untested. There is no automated test suite or CI yet — verification
   is the live acceptance tests recorded in `PORT_PLAN_FA.md` and
@@ -191,8 +228,8 @@ per-model per-day (switching the model in the pane switches the bucket).
 
 ## Credits
 
-All 88 tool names and semantics were ported, batch by batch with live
-acceptance tests, from
+The original 88 tool names and semantics were ported, batch by batch
+with live acceptance tests, from
 [hjbaard/solidworks-mcp](https://github.com/hjbaard/solidworks-mcp) (MIT)
 and re-implemented in C# for this add-in architecture — no Python code was
 copied. Techniques were also borrowed from soheil-mp's C# project (MIT)
